@@ -1,25 +1,82 @@
 name: Refresh Feed
+
 on:
-#   schedule:
-#     - cron: 10 00 * * 0-6
+  schedule:
+    - cron: "10 0 * * *"
   workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: write
+
+concurrency:
+  group: refresh-substack-feed
+  cancel-in-progress: false
 
 jobs:
   fetch-rss:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
 
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
+      - name: Checkout code
+        uses: actions/checkout@v4
 
-    - name: Fetch RSS Feed
-      uses: Promptly-Technologies-LLC/rss-fetch-action@v2
-      with:
-        feed_url: 'https://threejackdaws.substack.com/feed'
-        file_path: '/src/data/feed.json'
-    
-    - name: Commit and push changes to repository
-      uses: stefanzweifel/git-auto-commit-action@v4
-      with:
-        commit_message: 'Update RSS feed'
-        file_pattern: '*.json'
+      - name: Fetch RSS feed
+        env:
+          FEED_URL: https://threejackdaws.substack.com/feed
+        run: |
+          curl \
+            --fail \
+            --location \
+            --retry 3 \
+            --retry-all-errors \
+            --connect-timeout 10 \
+            --max-time 60 \
+            --header "Accept: application/rss+xml, application/xml;q=0.9, */*;q=0.8" \
+            --user-agent "Mozilla/5.0 (compatible; threejackdaws-feed-updater/1.0)" \
+            --output /tmp/feed.xml \
+            "$FEED_URL"
+
+      - name: Validate RSS feed
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          feed_path = Path("/tmp/feed.xml")
+          root = ET.parse(feed_path).getroot()
+          items = root.findall("./channel/item")
+
+          if root.tag != "rss":
+              raise SystemExit(f"Expected an RSS document, got root element {root.tag!r}")
+          if not items:
+              raise SystemExit("The RSS document contains no items")
+
+          print(f"Validated {len(items)} RSS item(s)")
+          PY
+
+          mv /tmp/feed.xml src/data/feed.xml
+
+      - name: Commit feed changes
+        id: commit-feed
+        run: |
+          git add src/data/feed.xml
+
+          if git diff --cached --quiet; then
+            echo "Feed is already up to date"
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update RSS feed"
+          git push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy updated site
+        if: steps.commit-feed.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy.yaml --ref "$GITHUB_REF_NAME"
