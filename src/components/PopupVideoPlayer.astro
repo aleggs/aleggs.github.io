@@ -1,0 +1,170 @@
+---
+interface Props {
+  href: string;
+  title: string;
+  label?: string;
+  id?: string;
+}
+
+const {
+  href,
+  title,
+  label = title,
+  id: customId,
+} = Astro.props;
+
+const videoId = new URL(href).searchParams.get("v");
+
+if (!videoId) {
+  throw new Error(`PopupVideoPlayer needs a YouTube watch URL: ${href}`);
+}
+
+const id = customId ?? `video-${videoId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+const dialogId = `${id}-dialog`;
+const titleId = `${id}-title`;
+const embedUrl = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1`;
+---
+
+<a
+  class="video-trigger"
+  href={href}
+  data-popup-video-trigger={dialogId}
+  data-video-src={embedUrl}
+>{label}</a>
+
+<dialog id={dialogId} aria-labelledby={titleId}>
+  <div class="video-player">
+    <div class="video-header">
+      <span class="video-title" id={titleId}>{title}</span>
+      <button type="button" aria-label={`Close ${title} video`}>
+        close &times;
+      </button>
+    </div>
+    <div class="video-screen">
+      <iframe
+        title={`${title} video`}
+        allow="autoplay; encrypted-media; picture-in-picture"
+        referrerpolicy="strict-origin-when-cross-origin"
+        allowfullscreen
+      ></iframe>
+    </div>
+  </div>
+</dialog>
+
+<script>
+  document
+    .querySelectorAll<HTMLAnchorElement>("[data-popup-video-trigger]")
+    .forEach((videoLink) => {
+      if (videoLink.dataset.popupVideoReady) return;
+      videoLink.dataset.popupVideoReady = "true";
+
+      const dialogId = videoLink.dataset.popupVideoTrigger;
+      const dialogElement = dialogId ? document.getElementById(dialogId) : null;
+      const videoDialog =
+        dialogElement instanceof HTMLDialogElement ? dialogElement : null;
+      const videoFrame = videoDialog?.querySelector("iframe");
+      const closeButton = videoDialog?.querySelector("button");
+
+      if (!videoDialog || !videoFrame || !closeButton) return;
+
+      const stopVideo = () => videoFrame.removeAttribute("src");
+      const closeVideo = () => videoDialog.close();
+
+      videoLink.addEventListener("click", (event) => {
+        const videoSrc = videoLink.dataset.videoSrc;
+        if (!videoSrc) return;
+
+        event.preventDefault();
+        videoFrame.src = videoSrc;
+        videoDialog.showModal();
+      });
+
+      closeButton.addEventListener("click", closeVideo);
+      videoDialog.addEventListener("close", stopVideo);
+      videoDialog.addEventListener("click", (event) => {
+        if (event.target === videoDialog) closeVideo();
+      });
+    });
+</script>
+
+<style>
+  .video-trigger {
+    color: inherit;
+    text-decoration: underline;
+    text-decoration-color: var(--accent);
+  }
+  .video-trigger:hover {
+    text-decoration-color: black;
+  }
+  dialog {
+    position: fixed;
+    inset: 50% auto auto 50%;
+    transform: translate(-50%, -50%);
+    width: min(820px, calc(100vw - 2rem));
+    max-width: none;
+    max-height: calc(100dvh - 2rem);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 3px;
+    color: black;
+    background: white;
+    box-shadow: 0 1.5rem 4rem rgb(0 0 0 / 28%);
+    overflow: hidden;
+  }
+  dialog::backdrop {
+    background: rgb(0 0 0 / 68%);
+  }
+  .video-player {
+    padding: 0.65rem;
+  }
+  .video-header {
+    min-height: 2.75rem;
+    padding: 0 0.25rem 0.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+  .video-title {
+    font-size: 1.1rem;
+    font-style: italic;
+  }
+  .video-header button {
+    padding: 0.25rem;
+    border: 0;
+    color: inherit;
+    background: transparent;
+    font: inherit;
+    font-size: 0.8rem;
+    opacity: 0.65;
+    cursor: pointer;
+  }
+  .video-header button:hover {
+    opacity: 1;
+  }
+  .video-header button:focus-visible {
+    outline: 0;
+    text-decoration: underline;
+    text-decoration-color: var(--accent);
+    text-decoration-thickness: 3px;
+    text-underline-offset: 0.15em;
+    opacity: 1;
+  }
+  .video-screen {
+    border-radius: 3px;
+    background: black;
+    overflow: hidden;
+  }
+  iframe {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border: 0;
+    display: block;
+  }
+  @media screen and (max-width: 500px) {
+    dialog {
+      width: calc(100vw - 1.5rem);
+    }
+  }
+</style>

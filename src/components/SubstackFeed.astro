@@ -52,12 +52,7 @@ const feed = await getFeedFromFile();
     }
     <li style="margin-top:.5rem" class="feed-error-message">
       <p>
-        feed not found <img
-          alt="dead emoji"
-          title="deadge"
-          class="inline"
-          src="dead.png"
-        />
+        feed not found <span role="img" aria-label="skull">💀</span>
       </p>
     </li>
   </ul>
@@ -116,10 +111,5 @@ const feed = await getFeedFromFile();
   }
   .feed-error-message {
     display: none;
-  }
-  .feed-error-message img.inline {
-    /* display: inline; */
-    /* display: none; */
-    height: 1.25rem;
   }
 </style>
