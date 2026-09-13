@@ -1,5 +1,4 @@
 ---
-import Main from "../components/Main.astro";
 import Layout from "../layouts/Layout.astro";
 import { getCollection } from "astro:content";
 import { formatDistanceToNow } from "date-fns/formatDistanceToNow";
@@ -7,24 +6,23 @@ const bookshelf = await getCollection("bookshelf");
 ---
 
 <Layout title="Bookshelf">
-  <Main>
-    <div>
-      <ul>
-        {
-          bookshelf.map((post) => (
-            <li>
-              <a href={`/${post.id}`}>
-                <span class="title">{post.data.title},</span>
-                <span class="date">
-                  {formatDistanceToNow(post.data.date)} ago
-                </span>
-              </a>
-            </li>
-          ))
-        }
-      </ul>
-    </div>
-  </Main>
+  <div class="page-intro"><h1 class="page-heading">Bookshelf</h1></div>
+  <div>
+    <ul>
+      {
+        bookshelf.map((post) => (
+          <li>
+            <a href={`/${post.id}`}>
+              <span class="title">{post.data.title},</span>
+              <span class="date">
+                {formatDistanceToNow(post.data.date)} ago
+              </span>
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
 </Layout>
 
 <style>

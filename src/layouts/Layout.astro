@@ -1,146 +1,27 @@
 ---
 import "../styles/global.css";
-import CenteredHeaderBar from "../components/CenteredHeaderBar.astro";
-// import HeaderBar from "../components/HeaderBar.astro";
-import Trail from "../components/Trail.astro";
-
-interface Props {
-  title: string;
-}
-
-const { title } = Astro.props;
+import HeaderBar from "../components/HeaderBar.astro";
+interface Props { title: string; wideContent?: boolean; }
+const { title, wideContent = false } = Astro.props;
 ---
-
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="description" content="Astro description" />
+    <meta name="description" content="Alex Xu's writing, photographs, small experiments, and things worth keeping." />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#ffe77a" />
+    <meta name="theme-color" content="#ffffff" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="generator" content={Astro.generator} />
-    <title>{title}</title>
+    <title>{title === "Alex Xu" ? title : `${title} — Alex Xu`}</title>
   </head>
   <body>
-    <!-- <HeaderBar /> -->
-    <CenteredHeaderBar title={title} />
-    <main>
-      <slot />
-    </main>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <HeaderBar />
+    <main id="main-content" style={wideContent ? "--main-width: 51.25rem" : undefined}><slot /></main>
   </body>
-  <Trail />
-
-  <style is:global>
-    :root {
-      --theme: "gold";
-      --accent: #ffe77a;
-      --accent-light: #fff0a0;
-      --accent-header: gainsboro;
-      --accent-dark: #ffe671;
-      --accent-darker: #ffd30e;
-      --accent-cursor: #ffe671;
-      --accent-gradient: linear-gradient(
-        45deg,
-        var(--accent),
-        var(--accent-light),
-        white 90%
-      );
-      --content-width: 780px;
-      --content-width-small: 560px;
-      --content-width-medium: 700px;
-      --trail-color: var(--accent);
-    }
-
-    /* :root {
-      --theme: "jade";
-      --accent: #bddaca;
-      --accent-lighter: #d7e9de;
-      --accent-header: #d7e9de;
-      --accent-light: #c7e0d1;
-      --accent-dark: #88be9e;
-      --accent-darker: #569e74;
-      --accent-cursor: var(--accent);
-      --accent-contrast: #ff3e5f96;
-      --accent-gradient: linear-gradient(
-        45deg,
-        var(--accent-dark),
-        var(--accent-light),
-        white 90%
-      );
-      --trail-color: #e7647a;
-    } */
-    html {
-      font-family: georgia, "times new roman", serif;
-      /* font-family: system-ui, sans-serif; */
-      line-height: 1.7rem;
-      /* line-height: 28px; */
-      /* font-size: 18px; */
-      background: white;
-      background-size: 224px;
-      height: 100%;
-      width: 100%;
-      overflow-x: hidden;
-    }
-    /* code {
-      font-family:
-        Menlo,
-        Monaco,
-        Lucida Console,
-        Liberation Mono,
-        DejaVu Sans Mono,
-        Bitstream Vera Sans Mono,
-        Courier New,
-        monospace;
-    } */
-    svg.trail {
-      position: fixed;
-      top: 0;
-      left: 0;
-      z-index: 1000;
-      pointer-events: none;
-    }
-    svg.trail path {
-      fill: none;
-      stroke: var(--trail-color);
-      stroke-width: 2px;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-      pointer-events: none;
-    }
-    /* TODO: come back and fix this shit. This also does not belong in Layout, should be in Main. */
-    main {
-      margin: 0;
-      width: auto;
-      max-width: 100vw;
-      overflow-x: hidden;
-      box-sizing: border-box;
-      color: black;
-      font-size: 1.25rem;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-      visibility: visible;
-      position: relative;
-      height: calc(100% - 3rem);
-    }
-    @media screen and (min-width: 636px) {
-      main {
-        margin: auto;
-        width: 100%;
-      }
-      .text-large {
-        font-size: x-large;
-        font-weight: bold;
-      }
-      .text-small {
-        font-size: medium;
-      }
-    }
-    @media screen and (min-width: 1236px) {
-      main {
-        max-width: 65%;
-      }
-    }
-  </style>
 </html>
+<style>
+  .skip-link { position: absolute; left: 20px; top: -80px; z-index: 100; padding: 8px 16px; background: white; font-family: var(--font-label); }
+  .skip-link:focus { top: 8px; }
+</style>

@@ -1,20 +1,9 @@
 ---
 import PopupVideoPlayer from "./PopupVideoPlayer.astro";
 ---
-
-<div id="intro">
-  <p style="margin-top:0;">
-    Hi, I'm Alex. I immortalize here my quests and questions, my blunders and
-    breakthroughs.
-  </p>
-
-  <p>
-    I currently chop wood at Sierra. Previously, I shitposted professionally at
-    Reddit.
-  </p>
-
-  <p>
-    Some things I've worked on for fun:
+<section class="projects" aria-labelledby="projects-heading">
+  <h2 id="projects-heading">Some things I've worked on for fun:</h2>
+  <div>
     <ul>
       <li>
         UC Berkeley's college Valorant broadcast.<sup
@@ -56,33 +45,15 @@ import PopupVideoPlayer from "./PopupVideoPlayer.astro";
         />.
       </li>
     </ul>
-  </p>
-
-  <p>
-    You can find some of my writing at <a
-      href="https://threejackdaws.substack.com"
-      target="_blank"
-      rel="noopener noreferrer">threejackdaws.substack.com</a
-    >.
-  </p>
-</div>
-
+  </div>
+</section>
 <style>
-  ul {
-    list-style: disc;
-    margin-left: 20px;
-  }
-  p {
-    /* text-transform: lowercase; */
-    /* margin-bottom: 0.5rem; */
-    margin-top: 1rem;
-  }
-  a {
-    text-decoration: underline;
-    text-decoration-color: var(--accent);
-  }
-  a:is(:hover) {
-    color: var(accent);
-    text-decoration-color: black;
-  }
+  .projects { margin-top: 20px; }
+  h2 { font-family: var(--font-body); font-size: 18px; font-weight: 400; line-height: var(--leading-body); margin: 0 0 6px; }
+  ul { list-style: disc; padding-left: 1.15em; margin: 0; }
+  li { padding-left: 0.15em; margin-bottom: 4px; }
+  li, p { font-size: 18px; line-height: var(--leading-body); }
+  p { margin: 20px 0 0; }
+  a { text-decoration: underline; text-decoration-color: #aaa; text-underline-offset: 3px; }
+  a:hover { text-decoration-color: var(--ink); }
 </style>
