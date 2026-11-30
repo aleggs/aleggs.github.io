@@ -48,7 +48,7 @@ function catmull(pts, per) {
 }
 
 /** A soft tube through points, with its own thickness at each point. The building block for every body part. */
-function ribbon(pts, radii, per = 8, flat = "") {
+export function ribbon(pts, radii, per = 8, flat = "") {
   const c = catmull(pts, per);
   const n = c.length;
   const L = [];
@@ -78,21 +78,21 @@ function ribbon(pts, radii, per = 8, flat = "") {
 }
 
 /** Tighter elbows and knees: extra points close to the joint. */
-const bend = (a, b, c, t = 0.8) => [a, lerp(a, b, t), b, lerp(b, c, 1 - t), c];
-const bendR = (ra, rb, rc, t = 0.8) => [ra, ra + (rb - ra) * t, rb, rb + (rc - rb) * (1 - t), rc];
+export const bend = (a, b, c, t = 0.8) => [a, lerp(a, b, t), b, lerp(b, c, 1 - t), c];
+export const bendR = (ra, rb, rc, t = 0.8) => [ra, ra + (rb - ra) * t, rb, rb + (rc - rb) * (1 - t), rc];
 
 /**
  * Line around a group of shapes, with no lines where they overlap each other.
  * The ink layer sits slightly down and right, so the line is thin on top and heavy underneath.
  */
-function outlined(ds, w, fill = "p", off = 0.45) {
+export function outlined(ds, w, fill = "p", off = 0.45) {
   const body = ds.map((d) => path(d)).join("");
   const tone = fill === "tone" ? `<g style="fill:url(#tone);stroke:none">${body}</g>` : "";
   return `<g style="fill:var(--i);stroke:var(--i)" stroke-width="${f(w * 1.7)}" transform="translate(${f(w * off * 0.7)} ${f(w * off)})">${body}</g><g style="fill:var(--${fill === "tone" ? "p" : fill});stroke:none">${body}</g>${tone}`;
 }
 
 /** Solid black shapes with a thin paper gap around them. */
-function haloed(ds, w) {
+export function haloed(ds, w) {
   const body = ds.map((d) => path(d)).join("");
   return `<g style="fill:var(--p);stroke:var(--p)" stroke-width="${f(w * 2)}">${body}</g><g style="fill:var(--i);stroke:none">${body}</g>`;
 }

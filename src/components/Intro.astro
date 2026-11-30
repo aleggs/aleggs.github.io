@@ -3,7 +3,9 @@
 // pulls back out of a monitor into the room. The drawing is built here at build time from the
 // same functions that draw the storyboard sheet. src/scripts/intro.ts runs the sequence.
 // It also holds the pieces for the Adventures link: a backpack through the window, the fall, the trail.
-import { bridgeParts, room, seatedBackParts, adventureParts, aboutWall, ABOUT, CUT, SCREEN, W, H } from "../intro/storyboard.mjs";
+import { bridgeParts, room, seatedBackParts, adventureParts, aboutWall, overheadParts, reverseParts, ABOUT, OVER, REV, CUT, SCREEN, W, H } from "../intro/storyboard.mjs";
+import { getCollection } from "astro:content";
+import quotes from "../data/qotd.json";
 import { portrait, EXPR } from "../intro/portrait.mjs";
 import { NAV_LINKS } from "../nav";
 
@@ -78,7 +80,40 @@ const cornerB = W / 2 - ABOUT.eye;
 const wallB = `
 <g class="ink"><path d="M${cornerB},${ABOUT.floor} H${W + FAR} M${cornerB},${-FAR} V${ABOUT.floor}"/></g>
 <g ${ink}>${aboutWall()}</g>`;
-const spots = JSON.stringify({ drop: DROP, packHit: A.packHit, packFall: A.packFall, packLand: A.packLand, faller: A.fallerAt, land: A.landAt, eye: ABOUT.eye });
+
+// QOTD: the desk from straight above, with the day's quote in the notebook. The same pick as the /qotd page.
+const quote = quotes[new Date(Date.now()).getDay() % quotes.length];
+const O = overheadParts({ id: "q" });
+const armPath = `<path id="q-sleeve-edge" class="pl" stroke-width="${OVER.sleeve + 5}"/><path id="q-sleeve" stroke-width="${OVER.sleeve}"/>`;
+const wallD = `
+<g class="ink"><path d="${O.far}"/></g>
+<g ${ink}>${O.desk}${O.mug}</g>
+<g class="ink steam">${O.steam.map((d: string) => `<g>${d}</g>`).join("")}</g>
+<g ${ink}>${O.book}</g>
+<g ${ink}>${O.you}${O.armL}</g>
+<g ${ink} id="q-arm">${armPath}<g id="q-hand">${O.hand}</g></g>
+<g ${ink}>${O.head}</g>`;
+
+// Links: the room from the other side, on the back of the sheet. Each link is a card on the corkboard.
+const links = (await getCollection("links")).map((e) => e.data);
+const Rv = reverseParts(links.length);
+const pct = (v: number) => `${(v * 100).toFixed(2)}%`;
+const wallC = `
+<g class="ink"><path d="${Rv.far}"/><path d="${Rv.farInk}" class="ki"/></g>
+<g ${ink}>${Rv.wall}${Rv.scraps}</g>
+<g class="ink" id="l-strings">${Rv.strings.map((d: string, i: number) => `<g class="${i < Rv.cardStrings ? "l-tie" : "l-drop"}">${d}</g>`).join("")}</g>
+<g class="ink">${Rv.scrapPins}</g>
+<g ${ink} id="l-cards">${Rv.cards.map((c: any, i: number) => `<g class="l-card" style="transform-origin:${px(c.pin)}">${c.art}${Rv.cardPins[i]}</g>`).join("")}</g>
+<clipPath id="l-above"><rect x="-200" y="-400" width="1040" height="${400 + H}"/></clipPath>
+<g clip-path="url(#l-above)"><g ${ink} id="l-you">${Rv.you}</g></g>
+<g ${ink}>${Rv.desk}</g>
+<g class="ink steam">${Rv.steam.map((d: string) => `<g>${d}</g>`).join("")}</g>
+<g ${ink}>${Rv.monitor}</g>`;
+
+const spots = JSON.stringify({
+  drop: DROP, packHit: A.packHit, packFall: A.packFall, packLand: A.packLand, faller: A.fallerAt, land: A.landAt, eye: ABOUT.eye,
+  mug: [256.5 + PAN, 205], over: OVER, board: REV.board,
+});
 
 const scene = `
 <defs>
@@ -186,8 +221,41 @@ const scene = `
       <svg class="wall-b" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
         <Fragment set:html={wallB} />
       </svg>
+      <!-- Links: the back of the sheet. QOTD: the desk from above. -->
+      <svg class="wall-c" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+        <Fragment set:html={wallC} />
+      </svg>
+      <svg class="wall-d" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+        <Fragment set:html={wallD} />
+      </svg>
     </div>
   </div>
+  <figure class="quote" aria-label="Quote of the day">
+    <blockquote><p class="q-line" data-text={quote.quote}></p></blockquote>
+    <figcaption class="q-line q-by" data-text={`— ${(quote.author || "Anonymous").trim()}`}></figcaption>
+  </figure>
+  <nav class="board" aria-label="Links">
+    {
+      links.map((link, i) => {
+        const c = Rv.cards[i];
+        const b = REV.board;
+        return (
+          <a
+            class="pin-card"
+            href={link.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={`left:${pct((c.x - b.x) / b.w)};top:${pct((c.y - b.y) / b.h)};width:${pct(c.w / b.w)};height:${pct(c.h / b.h)};rotate:${c.rot}deg`}
+          >
+            <span class="t">{link.title}</span>
+            {link.note && <span class="n">{link.note}</span>}
+          </a>
+        );
+      })
+    }
+  </nav>
+  <div class="blot" aria-hidden="true"></div>
+  <a class="side-back" href="#">click anywhere to go back</a>
   <div class="about" id="about" role="region" aria-label="About">
     <div class="about-screen">
       <div class="about-sky" aria-hidden="true"><div class="about-plane"><canvas class="about-ink"></canvas></div></div>
@@ -262,7 +330,7 @@ const scene = `
   #i-mat { transition: opacity 0.12s; }
   .intro[data-state="home"]:not([data-adv]) #i-mat { opacity: 0; transition-duration: 0.45s; }
   /* It is unseen at home, but it is very large, and turning it with the room for About costs frames. */
-  .intro[data-about] #i-mat { display: none; }
+  .intro:is([data-about], [data-links], [data-qotd]) #i-mat { display: none; }
 
   /* Camera. Until the pull back it is zoomed all the way into the monitor, so the bridge fills the frame. */
   .intro:not([data-state="home"]) #i-cam { transform: scale(var(--zoom)) translate(var(--sx), var(--sy)); }
@@ -412,6 +480,60 @@ const scene = `
   .intro[data-about="crawl"] .w-dot { display: inline-block; }
   .intro[data-about="crawl"] .about-text a { text-decoration: none; }
   .intro[data-about="crawl"] .about-back { color: var(--muted); opacity: 1; }
+
+  /* QOTD and Links: two more views of the same room, each on its own drawing. */
+  .intro :is(.wall-c, .wall-d) { visibility: hidden; }
+  .intro .ink .str { stroke-width: 1.3; }
+  .intro .steam > g { animation: i-steam 2.6s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
+  .intro .steam > g + g { animation-delay: -1.3s; }
+  /* seen from above, steam comes at the camera: it turns and thins out over the cup */
+  .intro .wall-d .steam > g { animation-name: q-steam; transform-origin: 50% 50%; }
+  @keyframes q-steam {
+    0% { opacity: 0; transform: scale(0.6) rotate(-25deg); }
+    45% { opacity: 0.95; }
+    100% { opacity: 0; transform: scale(1.3) rotate(30deg); }
+  }
+  @keyframes i-steam {
+    0% { opacity: 0; transform: translateY(3px) scaleY(0.7); }
+    40% { opacity: 1; }
+    100% { opacity: 0; transform: translateY(-5px) scaleY(1.15); }
+  }
+  .side-back { position: absolute; right: 3.5%; bottom: 4.5%; font: italic 12px var(--font-body); color: var(--muted); text-decoration: none; visibility: hidden; }
+  .intro:is([data-qotd], [data-links="board"]) { cursor: pointer; }
+  .intro:is([data-qotd], [data-links="board"]) .side-back { visibility: visible; }
+  /* over the desk it sits on the bare wood under the phone, clear of the writing arm. --u is one drawing unit. */
+  .intro[data-qotd] .side-back { bottom: auto; right: calc(50% - 310 * var(--u, 2px)); top: calc(50% + 22 * var(--u, 2px)); white-space: nowrap; }
+
+  /* QOTD. Ink spreads from the mug until the picture is black (.blot), and closes on the coffee in the view from
+     above. The quote is real text laid on the notebook's right-hand page; the script writes it out. */
+  .blot { position: absolute; inset: 0; background: var(--ink); visibility: hidden; pointer-events: none; }
+  .intro[data-qotd] .wall-a { opacity: 0; pointer-events: none; }
+  .intro[data-qotd] .wall-d { visibility: visible; }
+  .quote { position: absolute; margin: 0; box-sizing: border-box; visibility: hidden; display: flex; flex-direction: column; color: var(--ink); transform-origin: 0 50%; overflow: hidden; }
+  .intro[data-qotd] .quote { visibility: visible; }
+  .quote blockquote { margin: 0; font: italic 1em / 1.32 var(--font-display); letter-spacing: -0.005em; }
+  .quote p { margin: 0; }
+  .quote .q-by { margin-top: 0.9em; font: italic 0.72em var(--font-body); color: var(--muted); text-align: right; }
+  .quote .q-off { visibility: hidden; }
+
+  /* Links. The sheet turns over (the script turns .turn half a turn). The other side is drawn on .wall-c.
+     The words on each card are real links laid over the drawn cards. */
+  .intro[data-links="flip"] .stage { perspective: 170vmax; }
+  .intro[data-links="flip"] .turn { transform-style: preserve-3d; }
+  .intro[data-links="flip"] :is(.wall-a, .wall-c) { overflow: hidden; background: var(--paper); backface-visibility: hidden; -webkit-backface-visibility: hidden; outline: 2px solid var(--ink); outline-offset: -1px; }
+  .intro[data-links="flip"] .wall-c { visibility: visible; transform: rotateY(180deg); }
+  .intro[data-links="board"] .wall-a { opacity: 0; pointer-events: none; }
+  .intro[data-links="board"] .wall-c { visibility: visible; }
+  #l-you { animation: l-type 0.46s steps(2) infinite; }
+  @keyframes l-type { 50% { transform: translateY(0.7px); } }
+  .l-card.on rect { stroke-width: 3.6; }
+  .board { position: absolute; visibility: hidden; container-type: size; }
+  .intro[data-links="board"] .board { visibility: visible; }
+  .pin-card { position: absolute; box-sizing: border-box; padding: 4.1cqw 2.2cqw 0 2.6cqw; display: flex; flex-direction: column; gap: 0.9cqw; color: var(--ink); text-decoration: none; overflow: hidden; }
+  .pin-card .t { font: 2.7cqw / 1.17 var(--font-body); }
+  .pin-card .n { font: italic 1.9cqw / 1.22 var(--font-body); color: var(--muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
+  .pin-card:is(:hover, :focus-visible) .t { text-decoration: underline; text-underline-offset: 0.18em; }
+  .pin-card:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
   /* No motion wanted: one copy of the streaks, standing still. */
   @media (prefers-reduced-motion: reduce) {

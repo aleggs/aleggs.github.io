@@ -317,7 +317,7 @@ export function startIntro(root: HTMLElement) {
     while (mine === shift) {
       await wait(rand(2600, 4800));
       if (mine !== shift) return;
-      if (!aboutOn) svg.animate(poses("none", "translateY(2.5px)", "translateY(-1.5px)", "none"), { duration: 260 });
+      if (!busy()) svg.animate(poses("none", "translateY(2.5px)", "translateY(-1.5px)", "none"), { duration: 260 });
       figure.animate(poses("none", ["translateY(1.2px) scale(1.03, 0.97)", 0.3], ["translateY(-0.8px) scale(0.99, 1.02)", 0.65], "none"), { duration: 520 });
       order.forEach((c, i) => setTimeout(() => mine === shift && hop(c, 3.4, 560), i * 85));
     }
@@ -425,7 +425,7 @@ export function startIntro(root: HTMLElement) {
   const items = [...root.querySelectorAll<SVGAElement>(".m-item")];
   const picked = () => items.find((it) => it.classList.contains("sel"));
   const pickItem = (it: SVGAElement) => items.forEach((o) => o.classList.toggle("sel", o === it));
-  const menuOpen = () => "menu" in root.dataset && !trip && !aboutOn;
+  const menuOpen = () => "menu" in root.dataset && !trip && !busy();
   /** How far the panel has to go to be out of the window on the left. */
   const offLeft = () => {
     const v = view();
@@ -725,7 +725,12 @@ export function startIntro(root: HTMLElement) {
   // Adventures
   // ---------------------------------------------------------------------------------------------
 
-  const spots = JSON.parse($("#a-fx").dataset.at ?? "{}") as { drop: number; packHit: number[]; packFall: number[]; packLand: number[]; faller: number[]; land: number[]; eye: number };
+  const spots = JSON.parse($("#a-fx").dataset.at ?? "{}") as {
+    drop: number; packHit: number[]; packFall: number[]; packLand: number[]; faller: number[]; land: number[]; eye: number;
+    mug: number[];
+    over: { mug: number[]; coffee: number; book: { cx: number; cy: number; w: number; h: number; tilt: number }; shoulder: number[]; upper: number; fore: number; grip: number[]; rest: number[] };
+    board: { x: number; y: number; w: number; h: number };
+  };
   const world = $("#a-world");
   const tip = $("#a-tip");
   const sitHit = $("#a-sit-hit");
@@ -755,7 +760,7 @@ export function startIntro(root: HTMLElement) {
   let trip: string | null = null; // where the Adventures scene ends up, while it is playing
 
   async function adventure(href: string) {
-    if (aboutOn) return;
+    if (busy()) return;
     if (state !== "home") skip();
     trip = href;
     const mine = ++step;
@@ -901,7 +906,295 @@ export function startIntro(root: HTMLElement) {
     });
   }
 
+  // ---------------------------------------------------------------------------------------------
+  // QOTD and Links. Each swaps the picture for another view of the same room, with the page's words in it.
+  //   QOTD   ink spreads from the mug until the picture is black, then closes on the coffee seen from straight
+  //          above. You write the day's quote in a notebook.
+  //   Links  the drawing turns over like a sheet of paper. The back is the room from the other side, with the
+  //          links pinned to a corkboard.
+  // ---------------------------------------------------------------------------------------------
+
+  let side: "" | "quote" | "board" = "";
+  let swapping = false; // a swap is playing: clicks wait
+  const busy = () => aboutOn || side !== "";
+  const blot = root.querySelector<HTMLElement>(".blot")!;
+  const quoteBox = root.querySelector<HTMLElement>(".quote")!;
+  const boardBox = root.querySelector<HTMLElement>(".board")!;
+  const itemFor = (path: string) => items.find((it) => (it.getAttribute("href") ?? "").replace(/\/$/, "") === path);
+
+  /** How the drawing sits in the window: pixels per drawing unit, and where its middle is. */
+  const fit = () => {
+    const r = root.getBoundingClientRect();
+    return { k: Math.min(r.width / 640, r.height / 360) || 1, cx: r.width / 2, cy: r.height / 2, left: r.left, top: r.top, w: r.width, h: r.height };
+  };
+  const unit = () => root.style.setProperty("--u", `${fit().k}px`); // one drawing unit, for the page's CSS
+  unit();
+  window.addEventListener("resize", unit);
+  const toPx = ([x, y]: number[], f = fit()) => [f.cx + (x - 320) * f.k, f.cy + (y - 180) * f.k];
+  /** Put an HTML box exactly over a rectangle of the drawing. */
+  function placeBox(el: HTMLElement, x: number, y: number, w: number, h: number) {
+    const f = fit();
+    const [left, top] = toPx([x, y], f);
+    Object.assign(el.style, { left: `${left}px`, top: `${top}px`, width: `${w * f.k}px`, height: `${h * f.k}px` });
+  }
+
+  /** The ink: a black disc that grows or shrinks about a point of the picture. */
+  function spill(at: number[], r0: number, r1: number, ms: number, easing: string) {
+    const old = blot.getAnimations();
+    blot.style.visibility = "visible";
+    const circle = (r: number) => `circle(${Math.max(0, r).toFixed(1)}px at ${at[0].toFixed(1)}px ${at[1].toFixed(1)}px)`;
+    const a = blot.animate([{ clipPath: circle(r0) }, { clipPath: circle(r1) }], { duration: ms, easing, fill: "forwards" });
+    old.forEach((o) => o.cancel());
+    return done(a);
+  }
+  const inkOff = () => {
+    blot.getAnimations().forEach((a) => a.cancel());
+    blot.style.visibility = "";
+  };
+
+  // --- QOTD ---
+
+  const lines = [...quoteBox.querySelectorAll<HTMLElement>(".q-line")].map((el) => {
+    const on = document.createElement("span");
+    const off = document.createElement("span");
+    off.className = "q-off";
+    el.append(on, off);
+    return { text: el.dataset.text ?? "", on, off };
+  });
+  let letters = lines.reduce((n, l) => n + l.text.length, 0);
+  /** For trying other quotes in development. */
+  const setQuote = (text: string, by: string) => {
+    lines[0].text = text;
+    lines[1].text = by;
+    letters = text.length + by.length;
+  };
+  const sleeves = [$<SVGPathElement>("#q-sleeve-edge"), $<SVGPathElement>("#q-sleeve")];
+  const hand = $("#q-hand");
+  let writing = 0; // goes up each time the writing starts or is stopped
+  let written = false;
+  let hurry = false;
+
+  /** Show the first n letters of the quote. The rest keep their room on the page, unseen. */
+  function showLetters(n: number) {
+    let left = n;
+    let last: Text | null = null;
+    for (const l of lines) {
+      const take = Math.max(0, Math.min(l.text.length, left));
+      left -= take;
+      l.on.textContent = l.text.slice(0, take);
+      l.off.textContent = l.text.slice(take);
+      if (take && l.on.firstChild) last = l.on.firstChild as Text;
+    }
+    return last;
+  }
+
+  /** The writing arm: sleeve from the shoulder through the elbow to the wrist, and the hand with the pen at `tip`. */
+  function poseArm(tip: number[]) {
+    const o = spots.over;
+    const S = o.shoulder;
+    const W = [tip[0] + o.grip[0], tip[1] + o.grip[1]];
+    let dx = W[0] - S[0];
+    let dy = W[1] - S[1];
+    const d = Math.min(Math.hypot(dx, dy) || 1, o.upper + o.fore - 1);
+    const len = Math.hypot(dx, dy) || 1;
+    dx /= len;
+    dy /= len;
+    const along = (o.upper * o.upper - o.fore * o.fore + d * d) / (2 * d);
+    const out = Math.sqrt(Math.max(0, o.upper * o.upper - along * along));
+    const E = [S[0] + dx * along - dy * out, S[1] + dy * along + dx * out]; // the elbow bends out to the right
+    const path = `M${S[0]},${S[1]} L${E[0].toFixed(1)},${E[1].toFixed(1)} L${W[0].toFixed(1)},${W[1].toFixed(1)}`;
+    for (const el of sleeves) el.setAttribute("d", path);
+    hand.setAttribute("transform", `translate(${tip[0].toFixed(1)} ${tip[1].toFixed(1)})`);
+  }
+
+  /** Lay the quote on the notebook page, at a size that fits, with nothing written yet. */
+  function layQuote(shown = 0) {
+    const b = spots.over.book;
+    placeBox(quoteBox, b.cx, b.cy - b.h / 2, b.w, b.h);
+    quoteBox.style.transform = `rotate(${b.tilt}deg)`;
+    const u = fit().k; // room round the words, in drawing units
+    quoteBox.style.padding = `${11 * u}px ${9 * u}px ${7 * u}px ${13 * u}px`;
+    showLetters(letters);
+    // the largest size at which the whole quote fits on the page
+    const wide = quoteBox.clientWidth;
+    let lo = 5;
+    let hi = Math.max(lo, wide * 0.115);
+    for (let i = 0; i < 12; i++) {
+      const mid = (lo + hi) / 2;
+      quoteBox.style.fontSize = `${mid}px`;
+      if (quoteBox.scrollHeight > quoteBox.clientHeight + 0.5) hi = mid;
+      else lo = mid;
+    }
+    quoteBox.style.fontSize = `${lo}px`;
+    showLetters(shown);
+  }
+
+  /** Write the quote out. The pen goes to wherever the last letter is. */
+  function writeQuote() {
+    const mine = ++writing;
+    written = hurry = false;
+    const span = Math.max(1300, Math.min(4600, letters * 30));
+    const start = performance.now();
+    let tip = [...spots.over.rest];
+    const range = document.createRange();
+    const tick = (now: number) => {
+      if (mine !== writing) return;
+      const t = hurry ? 1 : Math.min(1, (now - start) / span);
+      const n = Math.round(letters * t);
+      const last = showLetters(n);
+      let aim = spots.over.rest;
+      if (t < 1 && last && last.length) {
+        range.setStart(last, last.length - 1);
+        range.setEnd(last, last.length);
+        const r = range.getBoundingClientRect();
+        const f = fit();
+        // a little scribble on top of the travel along the line
+        aim = [320 + (r.right - f.left - f.cx) / f.k + 1, 180 + (r.bottom - f.top - f.cy) / f.k - 2.5 + Math.sin(now / 38) * 1.6];
+      }
+      tip = [tip[0] + (aim[0] - tip[0]) * 0.4, tip[1] + (aim[1] - tip[1]) * 0.4];
+      poseArm(tip);
+      if (t >= 1) written = true;
+      if (t < 1 || Math.hypot(aim[0] - tip[0], aim[1] - tip[1]) > 0.3) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  async function openQuote() {
+    if (state !== "home" || !menuOpen() || swapping) return;
+    side = "quote";
+    swapping = true;
+    step++;
+    await closeMenu();
+    // a drop of ink at the mug, a beat, then it spreads over everything
+    const f = fit();
+    const from = toPx(spots.mug, f);
+    const full = Math.hypot(f.w, f.h) + 4;
+    await spill(from, 0, 10 * f.k, 200, OUT);
+    await wait(130);
+    await spill(from, 10 * f.k, full, 520, IN);
+    // under the black: the view from above
+    root.dataset.qotd = "";
+    layQuote();
+    poseArm(spots.over.rest);
+    await wait(110);
+    await spill(toPx(spots.over.mug, f), full, spots.over.coffee * f.k, 600, "cubic-bezier(0.25, 0.7, 0.3, 1)");
+    inkOff();
+    swapping = false;
+    writeQuote();
+  }
+
+  async function closeQuote() {
+    if (side !== "quote" || swapping) return;
+    swapping = true;
+    step++;
+    writing++;
+    const f = fit();
+    const full = Math.hypot(f.w, f.h) + 4;
+    await spill(toPx(spots.over.mug, f), spots.over.coffee * f.k, full, 460, IN);
+    delete root.dataset.qotd;
+    await wait(110);
+    await spill(toPx(spots.mug, f), full, 0, 560, "cubic-bezier(0.25, 0.7, 0.3, 1)");
+    inkOff();
+    side = "";
+    swapping = false;
+    openMenu(true);
+    const it = itemFor("/qotd");
+    if (it) pickItem(it);
+  }
+
+  // --- Links ---
+
+  const cards = [...root.querySelectorAll<SVGGElement>(".l-card")];
+  const cardLinks = [...boardBox.querySelectorAll<HTMLAnchorElement>(".pin-card")];
+  const ties = [...root.querySelectorAll<SVGGElement>("#l-strings > g")];
+  const FLIP = "cubic-bezier(0.6, 0, 0.3, 1)";
+  const turned = (deg: number, size = 1) => `scale(${size}) rotateY(${deg}deg)`;
+  const layBoard = () => placeBox(boardBox, spots.board.x, spots.board.y, spots.board.w, spots.board.h);
+
+  async function openBoard() {
+    if (state !== "home" || !menuOpen() || swapping) return;
+    side = "board";
+    swapping = true;
+    step++;
+    closeMenu();
+    await wait(170);
+    // the cards and string are off the board until the sheet is over
+    for (const el of [...cards, ...ties, ...cardLinks]) el.style.opacity = "0";
+    root.dataset.links = "flip";
+    const flip = turner.animate([{ transform: turned(0) }, { transform: turned(-90, 0.82), offset: 0.5 }, { transform: turned(-180) }], { duration: 950, easing: FLIP, fill: "forwards" });
+    await done(flip);
+    root.dataset.links = "board";
+    flip.cancel();
+    layBoard();
+    swapping = false;
+    // the cards are pinned up one after another, then the string goes round them
+    const gap = Math.min(150, 620 / Math.max(1, cards.length));
+    cards.forEach((c, i) => {
+      const delay = 140 + i * gap;
+      c.style.opacity = "";
+      c.animate(
+        [
+          { transform: "scale(1.7) rotate(-9deg)", opacity: 0 },
+          { transform: "scale(0.95) rotate(1.5deg)", opacity: 1, offset: 0.7 },
+          { transform: "none", opacity: 1 },
+        ],
+        { duration: 250, delay, easing: OUT, fill: "backwards" },
+      );
+      const a = cardLinks[i];
+      if (!a) return;
+      a.style.opacity = "";
+      a.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160, delay: delay + 150, fill: "backwards" });
+    });
+    const after = 140 + cards.length * gap + 120;
+    ties.forEach((t, i) => {
+      t.style.opacity = "";
+      const line = t.querySelector("line")!;
+      const len = Math.hypot(line.x2.baseVal.value - line.x1.baseVal.value, line.y2.baseVal.value - line.y1.baseVal.value);
+      line.style.strokeDasharray = `${len}`;
+      line.animate([{ strokeDashoffset: len, opacity: 1 }, { strokeDashoffset: 0, opacity: 1 }], { duration: 260, delay: after + i * 70, easing: "ease-out", fill: "backwards" });
+      t.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1, delay: after + i * 70, fill: "backwards" });
+    });
+  }
+
+  async function closeBoard() {
+    if (side !== "board" || swapping) return;
+    swapping = true;
+    step++;
+    root.dataset.links = "flip";
+    const flip = turner.animate([{ transform: turned(-180) }, { transform: turned(-90, 0.82), offset: 0.5 }, { transform: turned(0) }], { duration: 850, easing: FLIP, fill: "forwards" });
+    await done(flip);
+    delete root.dataset.links;
+    flip.cancel();
+    side = "";
+    swapping = false;
+    openMenu(true);
+    const it = itemFor("/links");
+    if (it) pickItem(it);
+  }
+
+  cardLinks.forEach((a, i) => {
+    a.addEventListener("click", (e) => e.stopPropagation()); // a card opens its link; it does not go back
+    for (const on of ["pointerenter", "focus"]) a.addEventListener(on, () => cards[i]?.classList.add("on"));
+    for (const off of ["pointerleave", "blur"]) a.addEventListener(off, () => cards[i]?.classList.remove("on"));
+  });
+  root.querySelector(".side-back")!.addEventListener("click", (e) => e.preventDefault());
+  window.addEventListener("resize", () => {
+    if (side === "quote" && !swapping) layQuote(written ? letters : 0), written && poseArm(spots.over.rest);
+    if (side === "board" && !swapping) layBoard();
+  });
+
+  for (const [path, open] of [["/qotd", openQuote], ["/links", openBoard]] as const) {
+    itemFor(path)?.addEventListener("click", (e) => {
+      // a new-tab click or less motion asked for: just follow the link to the page
+      if (lessMotion.matches || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      open();
+    });
+  }
+
   function advance() {
+    if (side === "quote") return void (written ? closeQuote() : (hurry = true)); // first click finishes the writing
+    if (side === "board") return void closeBoard();
     if (trip) return leave(); // a click during the Adventures scene goes straight to the gallery
     if (state === "bridge") order();
     else if (state === "order") typed ? jump() : (rush = true);
@@ -912,8 +1205,8 @@ export function startIntro(root: HTMLElement) {
   document.addEventListener("keydown", (e) => {
     const at = document.activeElement;
     const free = !at || at === document.body || at === root;
-    if (aboutOn) {
-      if (e.key === "Escape") closeAbout();
+    if (busy()) {
+      if (e.key === "Escape") aboutOn ? closeAbout() : side === "quote" ? closeQuote() : closeBoard();
       return;
     }
     if (menuOpen()) {
@@ -946,7 +1239,7 @@ export function startIntro(root: HTMLElement) {
       shift++;
       root.getAnimations({ subtree: true }).forEach((a) => a.pause());
     };
-    Object.assign(window, { intro: { bridge, order, jump, pull, skip, crewMode, crews, freeze, adventure, unwind, openMenu, openAbout, closeAbout } });
+    Object.assign(window, { intro: { bridge, order, jump, pull, skip, crewMode, crews, freeze, adventure, unwind, openMenu, openAbout, closeAbout, openQuote, closeQuote, openBoard, closeBoard, setQuote } });
   }
 
   root.dataset.ready = "";

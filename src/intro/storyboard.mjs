@@ -4,7 +4,7 @@
 // planning sheet and the real thing are drawn by the same code.
 
 import { writeFileSync } from "node:fs";
-import { skinVolumes, headArt, COMMAND, HELLO } from "./figures.mjs";
+import { skinVolumes, headArt, ribbon, outlined, haloed, bend, bendR, COMMAND, HELLO } from "./figures.mjs";
 import { portrait, EXPR } from "./portrait.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -347,10 +347,23 @@ export function bridgeParts(id) {
   return { clip, glass, wall, stars: stars(), planet, streaks: streaks(), fittings, stations, front, figure, feet, vanish: [CAM.cx, CAM.cy] };
 }
 
+/** Page not found: the stars outside spell 404, one figure to a pane of the bridge window. */
+export function lostStars() {
+  const four = [[7, 14], [7, 0], [0, 9], [10, 9]];
+  const zero = [[3, 0], [7, 0], [10, 4], [10, 10], [7, 14], [3, 14], [0, 10], [0, 4], [3, 0]];
+  const at = (list, x) => list.map(([a, b]) => [x + a * 3.7, 65 + b * 2.7]); // between the top of the glass and the commander's head
+  return [at(four, 212), at(zero, 301.5), at(four, 390)].map((d, n) => ({
+    line: `<g stroke-width="1.5" stroke-dasharray="4.5 3.2">${pl(d)}</g>`,
+    stars: (n === 1 ? d.slice(0, -1) : d).map(([a, b]) => `<g class="star" style="transform-origin:${f(a)}px ${f(b)}px">${circ(a, b, 2.3, "k")}<g stroke-width="1.2">${ln(a - 6, b, a + 6, b)}${ln(a, b - 6, a, b + 6)}</g></g>`),
+  }));
+}
+/** The face for the page-not-found line: brows up, looking off at the stars. */
+export const LOST = { brows: "up", eye: { open: 1, look: [2, -2.5] }, mouth: "flat", tilt: 5 };
+
 /** The whole bridge as one still drawing. view: "stars" or "streaks". */
 export function bridge(view, id, o = {}) {
   const b = bridgeParts(id);
-  const sky = view === "stars" ? b.stars + b.planet : b.streaks;
+  const sky = (view === "stars" ? b.stars + b.planet : b.streaks) + (o.sky ?? "");
   return (
     b.clip +
     b.wall +
@@ -443,6 +456,266 @@ export function aboutWall() {
   s += circ(cx + 22, top + 9, 1.7, "k") + rect(cx + 15, top + 16, 14, 7, 1.5);
   s += rect(cx - 27, top + 30, 8, 2.5, 1, "k") + rect(cx + 19, top + 30, 8, 2.5, 1, "k");
   return s;
+}
+
+// ---------- QOTD: the desk from straight above ----------
+// The camera looks straight down at the desk. You sit at the bottom edge, writing the day's quote in a
+// notebook. The right-hand page is left blank: the site sets the quote on it, and moves the writing arm.
+const BLEED = 3000; // how far lines run on past the frame, for browser windows that are not 16 by 9
+export const OVER = {
+  mug: [92, 150], // middle of the coffee: the ink blot closes on it
+  coffee: 21, // how big the coffee is, across the middle
+  book: { cx: 330, cy: 152, w: 150, h: 172, tilt: -3 }, // each page is w by h
+  shoulder: [468, 398],
+  upper: 104, // upper arm and forearm as seen from above, in drawing units
+  fore: 168,
+  sleeve: 48, // how thick the arm is
+  grip: [48, 76], // from the pen's tip to the wrist
+  rest: [503, 236], // where the pen's tip waits
+};
+
+/** Where the elbow goes, for a shoulder and a wrist. It bends out to the right. */
+export function elbowAt(S, Wr, a, b) {
+  let dx = Wr[0] - S[0];
+  let dy = Wr[1] - S[1];
+  let d = Math.hypot(dx, dy) || 1;
+  const reach = Math.min(d, a + b - 1);
+  dx = (dx / d) * reach;
+  dy = (dy / d) * reach;
+  d = reach;
+  const along = (a * a - b * b + d * d) / (2 * d);
+  const out = Math.sqrt(Math.max(0, a * a - along * along));
+  return [S[0] + (dx / d) * along - (dy / d) * out, S[1] + (dy / d) * along + (dx / d) * out];
+}
+
+/** The pen and the hand that holds it, drawn with the pen's tip at 0,0. */
+function penHand() {
+  const [gx, gy] = OVER.grip;
+  let s = outlined([ribbon([[gx, gy], [gx - 26, gy - 38]], [18, 15], 5)], 2.1);
+  s += `<g stroke-width="6.5">${ln(3, 5, gx - 8, gy - 16)}</g>` + path(`M0,0 L9,4 L4.5,10 Z`, "ki");
+  return s;
+}
+
+// Drawn close: the frame is about 97cm of desk across, 6.6 units to the centimetre. The notebook is A4 pages,
+// the keyboard a full-size one, the mug 8.5cm.
+export function overheadParts(o = {}) {
+  const [mx, my] = OVER.mug;
+  const { cx, cy, w, h, tilt } = OVER.book;
+  const R = rng(41);
+  // the wall behind the desk, cut through
+  const far = `M${-BLEED},-212 H${640 + BLEED} M${-BLEED},-202 H${640 + BLEED}`;
+  // desk top, from the wall to the edge you sit at
+  let desk = rect(-240, -198, 1120, 548, 4, "pf") + path("M24,318 h120 M486,334 h130 M556,66 h70 M-190,-150 h160 M700,210 h120 M-150,250 h90 M36,96 h44", "thin");
+  // monitor: its foot, then the top edge of the panel
+  desk += rect(238, -180, 164, 112, 14, "pf") + rect(120, -132, 400, 17, 6, "k");
+  // keyboard: black keys in rows, the space bar in the last one
+  desk += rect(185, -56, 290, 92, 8, "pf");
+  let keys = "";
+  for (let i = 0; i < 4; i++) keys += ln(196 + (i % 2) * 5, -43 + i * 16, 464, -43 + i * 16);
+  keys += ln(196, 21, 262, 21) + `<g style="stroke-dasharray:none">${ln(268, 21, 384, 21)}</g>` + ln(390, 21, 464, 21);
+  desk += `<g style="stroke-width:11;stroke-dasharray:13.5 3.5;stroke-linecap:butt">${keys}</g>`;
+  // mouse
+  desk += rect(520, -40, 42, 72, 20, "pf") + ln(541, -40, 541, -14, "thin") + ln(520, -12, 562, -12, "thin");
+  // lamp: foot, arm, shade
+  desk += circ(-66, -108, 34, "pf") + circ(-66, -108, 10, "k") + `<g stroke-width="7">${ln(-66, -108, 4, -42)}</g>`;
+  desk += circ(38, -10, 56, "pf") + circ(38, -10, 21, "thin") + path("M104,22 l15,7 M84,52 l9,13", "thin");
+  // phone
+  desk += `<g transform="rotate(8 580 128)">${rect(555, 76, 50, 104, 9, "pf")}${rect(560, 85, 40, 80, 3, "thin")}${circ(580, 172, 2.2, "k")}</g>`;
+  // books, stacked, past the mouse
+  desk += `<g transform="rotate(8 700 -70)">${rect(630, -126, 140, 104, 3, "pf")}${ln(642, -126, 642, -22, "thin")}</g>`;
+  desk += `<g transform="rotate(-7 700 -70)">${rect(646, -112, 112, 78, 3, "pf")}${rect(676, -88, 54, 10, 0, "k")}${ln(656, -112, 656, -34, "thin")}</g>`;
+  // mug: handle, rim, coffee
+  const mug = circ(mx - 32, my + 22, 12) + circ(mx, my, 29.5, "pf") + circ(mx, my, OVER.coffee, "k");
+  // steam comes straight up at the camera: wisps over the coffee
+  const steam = [path(`M${mx - 9},${my + 7} q-7,-7 0,-13 q6,-5 2,-11`, "pl thin"), path(`M${mx + 6},${my + 10} q8,-6 3,-13 q-4,-6 2,-10`, "pl thin")];
+
+  // notebook, open. The left page has yesterday on it.
+  let book = rect(cx - w - 5, cy - h / 2 - 5, 2 * w + 10, h + 10, 4, "k");
+  book += rect(cx - 3, cy + h / 2 - 2, 6, 20, 0, "k"); // ribbon
+  book += rect(cx - w, cy - h / 2, w, h, 0, "pf") + `<rect id="${o.id ?? "q"}-page" x="${cx}" y="${f(cy - h / 2)}" width="${w}" height="${h}" class="pf"/>`;
+  book += ln(cx - w + 4, cy - h / 2, cx - w + 4, cy + h / 2, "thin") + ln(cx + w - 4, cy - h / 2, cx + w - 4, cy + h / 2, "thin");
+  for (let i = 0; i < 8; i++) {
+    const y = cy - h / 2 + 22 + i * 14;
+    const x0 = cx - w + 18;
+    const len = i === 4 ? 46 : i === 7 ? 64 : 104 + R() * 14;
+    const line = [];
+    for (let x = 0; x <= len; x += 6) line.push([x0 + x, y + (R() - 0.5) * 3.4]);
+    if (i !== 5) book += smooth(line, "thin");
+  }
+  // a small planet in the corner of yesterday's page
+  book += circ(cx - 44, cy + h / 2 - 26, 9, "thin") + path(`M${cx - 60},${cy + h / 2 - 22} q16,-12 32,-8`, "thin") + path(`M${cx - 22},${cy + h / 2 - 44} l0,6 M${cx - 25},${cy + h / 2 - 41} l6,0`, "thin");
+  book = `<g transform="rotate(${tilt} ${cx} ${cy})">${book}${o.words ?? ""}</g>`;
+
+  // you, from above: chair back, shoulders, then the head on top. Both arms start at the shoulders.
+  const hx = 320;
+  const hy = 352;
+  let you = rect(226, 452, 188, 36, 15, "pf");
+  you += `<ellipse cx="${hx}" cy="${hy + 50}" rx="180" ry="56" class="ki"/>` + path(`M${hx - 46},${hy + 12} q46,34 92,0`, "pl thin");
+  // the arm that steadies the notebook
+  const armL = haloed([ribbon(bend([172, 398], [72, 338], [190, 262]), bendR(27, 24.5, 21.5), 6)], 2.1) + outlined([ribbon([[190, 262], [206, 226]], [18, 15], 5)], 2.1);
+  // head: nose, glasses, ears, hair
+  let head = circ(hx, hy - 84, 9, "pf");
+  head += rect(hx - 52, hy - 81, 104, 11, 4, "k") + ln(hx - 51, hy - 74, hx - 61, hy) + ln(hx + 51, hy - 74, hx + 61, hy);
+  head += circ(hx - 62, hy + 6, 12, "pf") + circ(hx + 62, hy + 6, 12, "pf");
+  head += path(
+    `M${hx - 63},${hy + 8} C${hx - 70},${hy - 29} ${hx - 51},${hy - 55} ${hx - 31},${hy - 59} L${hx - 37},${hy - 73} L${hx - 18},${hy - 63} L${hx - 8},${hy - 78} L${hx + 6},${hy - 63} L${hx + 20},${hy - 75} L${hx + 29},${hy - 61} ` +
+      `C${hx + 51},${hy - 55} ${hx + 70},${hy - 29} ${hx + 63},${hy + 8} C${hx + 61},${hy + 41} ${hx + 33},${hy + 64} ${hx},${hy + 64} C${hx - 33},${hy + 64} ${hx - 61},${hy + 41} ${hx - 63},${hy + 8} Z`,
+    "ki",
+  );
+  head += path(`M${hx - 8},${hy + 4} q10,-14 22,-2 q-4,14 -16,12 M${hx - 39},${hy - 25} q14,-18 39,-18 M${hx + 25},${hy - 37} q14,6 18,20 M${hx - 44},${hy + 4} q-2,18 12,32 M${hx + 46},${hy + 2} q2,18 -10,32`, "pl thin");
+  return { far, desk, mug, steam, book, you, armL, head, hand: penHand() };
+}
+
+/** The writing arm for a still drawing: sleeve from the shoulder to the wrist, then the hand and pen. */
+function writingArm(tip) {
+  const S = OVER.shoulder;
+  const Wr = [tip[0] + OVER.grip[0], tip[1] + OVER.grip[1]];
+  const E = elbowAt(S, Wr, OVER.upper, OVER.fore);
+  const d = `M${pts([S])} L${pts([E])} L${pts([Wr])}`;
+  return `<path d="${d}" class="pl" stroke-width="${OVER.sleeve + 5}"/><path d="${d}" stroke-width="${OVER.sleeve}"/><g transform="translate(${tip[0]} ${tip[1]})">${penHand()}</g>`;
+}
+
+/** The whole overhead view as one still drawing. */
+export function overhead(words = "") {
+  const p = overheadParts({ id: `q${(overhead.n = (overhead.n ?? 0) + 1)}`, words });
+  return p.desk + p.mug + p.steam.join("") + p.book + p.you + p.armL + writingArm(OVER.rest) + p.head;
+}
+
+// ---------- Links: the same room from the other side ----------
+// The camera stands at the desk wall and looks back past the monitor at you. Behind you is the wall we were
+// looking from all along, with a corkboard on it: the links are cards pinned there, joined with string.
+// Drawn with a real camera: metres, eye 1.25 up, looking straight at the back wall, which is 2.2 away.
+const RC = { f: 260, cx: 200, cy: 140, eye: 1.25, wall: 2.2 };
+const DESK_FAR = 0.9; // how far the desk reaches from the camera: just enough to hide the floor at the back wall
+const rp = (X, Y, Z) => [RC.cx + (RC.f * X) / Z, RC.cy + (RC.f * (RC.eye - Y)) / Z];
+export const REV = { board: { x: 290, y: 16, w: 338, h: 198 }, card: { w: 100, h: 86 } };
+
+/** Where each link's card goes on the board, and the scraps pinned around them. */
+export function boardLayout(n) {
+  const { x, y, w, h } = REV.board;
+  const R = rng(97);
+  const cols = n <= 3 ? Math.max(1, n) : n <= 8 ? Math.ceil(n / 2) : Math.ceil(n / 3);
+  const rows = Math.ceil(n / cols);
+  const scraps = rows === 1;
+  const band = scraps ? 96 : h - 10;
+  const cw = Math.min(REV.card.w, (w - 12) / cols - 8);
+  const ch = Math.min(REV.card.h, band / rows - 10);
+  const cards = [];
+  for (let i = 0; i < n; i++) {
+    const c = i % cols;
+    const r = Math.floor(i / cols);
+    const cellW = (w - 12) / cols;
+    const px = x + 6 + c * cellW + (cellW - cw) / 2 + (R() - 0.5) * 6;
+    const py = y + 12 + r * (band / rows) + (c % 2 ? 14 : 0) * (scraps ? 1 : 0.4) + (R() - 0.5) * 4;
+    cards.push({ x: f(px), y: f(py), w: f(cw), h: f(ch), rot: f((R() - 0.5) * 7), pin: [f(px + cw / 2), f(py + 5)] });
+  }
+  return { cards, scraps };
+}
+
+export function reverseParts(n = 3, o = {}) {
+  const { x, y, w, h } = REV.board;
+  const Z = RC.wall;
+  const floorY = rp(0, 0, Z)[1];
+  const topY = rp(0, 2.75, Z)[1];
+  const cornerL = rp(-2.3, 0, Z)[0];
+  const cornerR = rp(4.6, 0, Z)[0];
+  // past the frame: the corners of the room and the edges running towards the camera
+  const run = (X, Y) => `M${pts([rp(X, Y, Z)])} L${pts([rp(X, Y, 0.3)])}`;
+  const far =
+    `M${f(cornerL)},${f(floorY)} H0 M${f(rp(1.62, 0.74, DESK_FAR)[0])},${f(floorY)} H${f(cornerR)} M${f(cornerL)},${f(topY)} H${f(cornerR)} ` +
+    `M${f(cornerL)},${f(topY)} V${f(floorY)} M${f(cornerR)},${f(topY)} V${f(floorY)} ` +
+    run(-2.3, 0) + run(4.6, 0) + run(-2.3, 2.75) + run(4.6, 2.75) +
+    ` M${pts([rp(1.62, 0.74, 0.42)])} L${pts([rp(1.62, 0.74, 0.1)])}`; // the end of the desk, on towards the camera
+
+  // back wall: the pack on its hook, the board. The desk hides the floor from here.
+  let wall = path("M70,84 v10 q0,6 6,6") + circ(70, 82, 2.4, "k") + pack(78, 142, 4, 0.72);
+  wall += rect(x - 6, y - 6, w + 12, h + 12, 2, "pf") + `<rect x="${x}" y="${y}" width="${w}" height="${h}" style="fill:url(#tone)"/>` + rect(x, y, w, h);
+
+  // scraps pinned under the cards: a photo of the mountains, a star chart, a note, a ticket
+  const lay = boardLayout(n);
+  const scraps = [];
+  if (lay.scraps) {
+    const sy = y + 112;
+    scraps.push({
+      pin: [x + 52, sy + 6],
+      art: `<g transform="rotate(4 ${x + 52} ${sy + 34})">${rect(x + 24, sy, 56, 66, 0, "pf")}${rect(x + 29, sy + 5, 46, 42)}${pl([[x + 29, sy + 40], [x + 42, sy + 22], [x + 50, sy + 32], [x + 60, sy + 16], [x + 75, sy + 40]], "thin")}${circ(x + 66, sy + 13, 3.5, "thin")}</g>`,
+    });
+    let chart = rect(x + 118, sy + 6, 78, 58, 0, "pf");
+    const stars = [[130, 20], [148, 42], [164, 24], [180, 50], [186, 22]];
+    chart += `<g stroke-width="1.2" stroke-dasharray="3 3">${pl(stars.map(([a, b]) => [x + a, sy + b]))}</g>` + stars.map(([a, b]) => circ(x + a, sy + b, 1.9, "k")).join("");
+    scraps.push({ pin: [x + 157, sy + 11], art: `<g transform="rotate(-3 ${x + 157} ${sy + 35})">${chart}</g>` });
+    scraps.push({
+      pin: [x + 236, sy + 22],
+      art: `<g transform="rotate(-6 ${x + 236} ${sy + 40})">${rect(x + 214, sy + 18, 44, 44, 0, "pf")}${path(`M${x + 221},${sy + 32} q8,-5 15,0 t15,0 M${x + 221},${sy + 42} q8,-5 15,0 t10,0 M${x + 221},${sy + 52} q6,-4 12,0`, "thin")}</g>`,
+    });
+    scraps.push({
+      pin: [x + 296, sy + 14],
+      art: `<g transform="rotate(7 ${x + 296} ${sy + 26})">${rect(x + 268, sy + 10, 58, 28, 3, "pf")}${ln(x + 284, sy + 10, x + 284, sy + 38, "thin")}${path(`M${x + 291},${sy + 20} h28 M${x + 291},${sy + 28} h18`, "thin")}</g>`,
+    });
+  }
+  // string from pin to pin
+  // string: from pin to pin along the cards, then down from under each card to the scraps. It goes under the
+  // cards, so it never crosses their words.
+  const pins = [...lay.cards.map((c) => c.pin), ...scraps.map((s) => s.pin)];
+  const nc = lay.cards.length;
+  const strings = [];
+  for (let i = 0; i + 1 < nc; i++) strings.push(ln(pins[i][0], pins[i][1], pins[i + 1][0], pins[i + 1][1], "str"));
+  if (nc) {
+    scraps.forEach((sc, j) => {
+      const c = lay.cards[Math.min(nc - 1, Math.round((j * (nc - 1)) / Math.max(1, scraps.length - 1)))];
+      strings.push(ln(c.x + c.w / 2, c.y + c.h - 4, sc.pin[0], sc.pin[1], "str"));
+    });
+    for (let j = 0; j + 1 < scraps.length; j += 2) strings.push(ln(scraps[j].pin[0], scraps[j].pin[1], scraps[j + 1].pin[0], scraps[j + 1].pin[1], "str"));
+  }
+  const cards = lay.cards.map((c, i) => ({
+    ...c,
+    art: `<g transform="rotate(${c.rot} ${f(c.x + c.w / 2)} ${f(c.y + c.h / 2)})">${rect(c.x, c.y, c.w, c.h, 0, "pf")}${o.words?.[i] ?? ""}</g>`,
+  }));
+  const pinAt = ([a, b]) => circ(a, b, 2.7, "k") + circ(a - 0.8, b - 0.8, 0.8, "kp");
+  const cardPins = lay.cards.map((c) => pinAt(c.pin));
+  const scrapPins = scraps.map((sc) => pinAt(sc.pin)).join("");
+  const pinArt = cardPins.join("") + scrapPins;
+  const cardStrings = Math.max(0, nc - 1); // the first strings run between the cards
+
+  // you, facing us over the top of the monitor, and the chair behind you
+  const you =
+    rect(158, 172, 84, 70, 12, "pf") +
+    skinVolumes(
+      { headR: 26, shW: 35, hipW: 13.5, tilt: 0, view: "front", head: [200, 150], neck: [200, 181], chest: [200, 214], waist: [200, 262], pelvis: [200, 300], armL: [[152, 262], [178, 306]], armR: [[248, 262], [222, 306]], legL: [[170, 360], [170, 440]], legR: [[230, 360], [230, 440]] },
+      { k: 2.08, fit: "home", wk: 1.15 },
+    );
+
+  // the desk top past the monitor, with the mug on it. Its far edge just hides the floor at the back wall.
+  const edge = rp(0, 0.74, DESK_FAR)[1];
+  const end = rp(1.62, 0.74, DESK_FAR);
+  const near = rp(1.62, 0.74, 0.42);
+  // paper to hide what is behind it, then its far edge and its end. Its near edge is behind the camera.
+  let desk = pg([[380, edge], end, near, [380, near[1]]], "kp") + ln(380, edge, end[0], end[1]) + ln(end[0], end[1], near[0], near[1]);
+  // the mug: we look down into it, so the rim is an open oval and the base curves
+  const [gx, gy] = rp(0.76, 0.74, 0.62);
+  const m = RC.f / 0.62;
+  const mr2 = 0.045 * m; // half its width
+  const top = gy - 0.086 * m;
+  desk += path(`M${f(gx + mr2 - 1)},${f(top + 6)} q${f(0.055 * m)},${f(0.004 * m)} ${f(0.046 * m)},${f(0.04 * m)} q${f(-0.012 * m)},${f(0.022 * m)} ${f(-0.05 * m)},${f(0.012 * m)}`);
+  desk += path(`M${f(gx - mr2)},${f(top)} V${f(gy - 0.2 * mr2)} A${f(mr2)},${f(mr2 * 0.5)} 0 0 0 ${f(gx + mr2)},${f(gy - 0.2 * mr2)} V${f(top)} Z`, "pf");
+  desk += `<ellipse cx="${f(gx)}" cy="${f(top)}" rx="${f(mr2)}" ry="${f(mr2 * 0.42)}" class="pf"/><ellipse cx="${f(gx)}" cy="${f(top + 1.2)}" rx="${f(mr2 - 3.2)}" ry="${f(mr2 * 0.42 - 2.4)}" class="k"/>`;
+  const steam = [path(`M${f(gx - 5)},${f(top - 10)} q-7,-8 0,-16 q7,-8 0,-16`, "thin"), path(`M${f(gx + 8)},${f(top - 14)} q7,-7 0,-14 q-7,-7 0,-14`, "thin")];
+
+  // the back of the monitor, close to the camera: one big black shape
+  const mt = rp(0, 1.12, 0.42)[1];
+  const mr = rp(0.3, 0, 0.42)[0];
+  let monitor = path(`M-320,${f(mt)} H${f(mr - 12)} Q${f(mr)},${f(mt)} ${f(mr)},${f(mt + 12)} V440 H-320 Z`, "ki");
+  monitor += path(`M-310,${f(mt + 7)} H${f(mr - 14)}`, "pl thin");
+  for (let i = 0; i < 6; i++) monitor += ln(232, mt + 34 + i * 9, 330, mt + 34 + i * 9, "pl thin");
+  monitor += circ(96, mt + 76, 15, "pl") + path(`M96,${f(mt + 66)} v20 M86,${f(mt + 76)} h20`, "pl thin") + circ(mr - 16, mt + 124, 2.2, "kp");
+  const farInk = `M${-BLEED},${f(mt)} H-310 V430 H${f(mr)} V${360 + BLEED} H${-BLEED} Z`;
+  return { far, farInk, wall, scraps: scraps.map((s) => s.art).join(""), cards, strings, cardStrings, pins: pinArt, cardPins, scrapPins, you, desk, steam, monitor };
+}
+
+/** The reverse shot as one still drawing. words: text for each card, already in drawing units. */
+export function reverseShot(n, words) {
+  const p = reverseParts(n, { words });
+  return p.wall + p.scraps + p.strings.join("") + p.cards.map((c) => c.art).join("") + p.pins + p.you + p.desk + p.steam.join("") + p.monitor;
 }
 
 function chairBase() {
@@ -782,6 +1055,98 @@ add({
   });
 }
 
+// 10. QOTD: ink
+{
+  let art = room({ id: "p10" }) + seatedBack();
+  art += circ(256, 204, 64, "k") + circ(322, 168, 7, "k") + circ(196, 250, 5, "k") + circ(306, 262, 3.5, "k") + circ(184, 162, 3, "k");
+  art += arrow(256, 204, 372, 120) + arrow(256, 204, 150, 290);
+  add({
+    group: "QOTD",
+    title: "Ink",
+    art,
+    text: note(394, 112, "spreads until the frame is black"),
+    action: "Click QOTD. The menu leaves. The coffee in the mug wobbles, then spreads like spilled ink until the whole frame is black.",
+    camera: "Holds. The black is the cut.",
+  });
+}
+
+// 11. QOTD: overhead
+{
+  const { cx, cy, h } = OVER.book;
+  const say = (i, t) => `<text x="${cx + 14}" y="${cy - h / 2 + 34 + i * 21}" class="say" style="stroke:none">${t}</text>`;
+  const words = say(0, "“I only start") + say(1, "counting when it") + say(2, "starts hurting.”") + `<text x="${cx + 136}" y="${cy - h / 2 + 122}" class="note" text-anchor="end" style="stroke:none">— Muhammad Ali</text>`;
+  add({
+    group: "QOTD",
+    title: "Overhead",
+    art: overhead(words),
+    text: note(46, 300, "the black shrinks to the coffee") + note(632, 350, "click anywhere to go back", "end"),
+    action: "The black shrinks to a dot: the coffee, seen from straight above. We are over the desk now. You write the day's quote in your notebook, letter by letter. The pen follows the words.",
+    camera: "Straight down. A click plays the ink the other way and the room returns.",
+  });
+}
+
+// 12. Links: flip
+{
+  let art = `<g transform="translate(320 180) skewY(-7) scale(0.22 1) translate(-320 -180)">${rect(0, 0, 640, 360, 0, "pf")}${room({ id: "p12" })}${seatedBack()}</g>`;
+  art += path("M214,62 C250,26 390,26 426,62") + pl([[414, 46], [426, 62], [408, 66]]);
+  art += path("M214,304 C250,340 390,340 426,304", "thin");
+  add({
+    group: "Links",
+    title: "Flip",
+    art,
+    text: note(320, 22, "the sheet turns over", "middle"),
+    action: "Click Links. The menu leaves and the drawing turns over like a sheet of paper. For a moment it is edge on.",
+    camera: "None. The paper moves, not the camera.",
+  });
+}
+
+// 13. Links: reverse shot
+{
+  const lay = boardLayout(3).cards;
+  const label = (c, a, b, n) =>
+    `<text x="${c.x + 9}" y="${c.y + 26}" class="card" style="stroke:none">${a}</text><text x="${c.x + 9}" y="${c.y + 39}" class="card" style="stroke:none">${b}</text><text x="${c.x + 9}" y="${c.y + 54}" class="card dim" style="stroke:none">${n}</text>`;
+  const words = [label(lay[0], "James Hoffmann's", "Aeropress recipe", ""), label(lay[1], "Travel the Alps", "with Sigma lenses", "Gorgeous type."), label(lay[2], "My last talk with", "Ursula K. Le Guin", "A love letter.")];
+  add({
+    group: "Links",
+    title: "Other side",
+    art: reverseShot(3, words),
+    text: note(632, 350, "click anywhere to go back", "end"),
+    action: "The back of the sheet is the same room from the other side. We look past the monitor at your face for the first time at the desk. On the wall behind you is a corkboard. Each link is a card on it, pinned and joined with string. Cards land one by one. Click a card to open it.",
+    camera: "Reverse angle, from the desk wall. You never turn around.",
+  });
+}
+
+// 14. Bookshelf (idea only)
+{
+  let art = room({ id: "p14" }) + seatedBack();
+  art += path("M552,96 C520,60 470,70 440,120", "thin") + pl([[452, 104], [440, 120], [458, 122]], "thin");
+  art += pg([[330, 150], [520, 96], [560, 300], [356, 340]], "pf") + pg([[330, 150], [150, 110], [110, 310], [356, 340]], "pf") + ln(330, 150, 356, 340);
+  art += path("M180,150 l120,26 M174,180 l124,26 M168,210 l126,26 M162,240 l128,26 M370,172 l130,-36 M374,202 l134,-36 M380,232 l136,-36 M386,262 l138,-36", "thin");
+  add({
+    group: "Ideas, not built",
+    title: "Off the shelf",
+    flag: "idea",
+    art,
+    text: note(486, 60, "a book leaves the shelf"),
+    action: "Bookshelf: hover the books on the shelf and they shuffle. Click and one jumps off, flies at us and falls open. The white page fills the frame, and that page is the bookshelf. Not built: the page holds one post marked WIP and is not in the menu.",
+    camera: "Holds. The book comes to the camera.",
+  });
+}
+
+// 15. Page not found
+{
+  const sky = lostStars().map((d) => d.line + d.stars.join("")).join("");
+  add({
+    group: "Lost",
+    title: "Uncharted",
+    art: bridge("stars", "p15", { sky }),
+    over: `<g transform="translate(-14 46) scale(0.7)">${portrait(LOST, "suit")}</g>` + path("M226,298 L640,298 L640,348 L208,348 Z", "ki"),
+    text: `<text x="256" y="332" class="line">This page is not on the charts.</text>`,
+    action: "Page not found. The bridge again, but the stars outside spell 404 as a constellation, and the commander is pointing right at it. Question marks pop over the crew. Click anywhere to jump home.",
+    camera: "Holds.",
+  });
+}
+
 // ---------- page ----------
 
 const frame = (p, i) => `
@@ -837,6 +1202,9 @@ const html = `<!doctype html>
   .ink .thin { stroke-width: 1.5; }
   .ink .cam { stroke-width: 1.6; stroke-dasharray: 5 5; }
   .say { font: italic 15px Georgia, serif; fill: var(--ink); }
+  .card { font: 10.5px Georgia, serif; fill: var(--ink); }
+  .card.dim { font-style: italic; font-size: 9px; fill: var(--muted); }
+  .ink .str { stroke-width: 1.3; }
   .note { font: italic 12px Georgia, serif; fill: var(--muted); }
   .sfx { font: italic 700 19px Georgia, serif; fill: var(--ink); letter-spacing: 0.04em; }
   .brand { font: 26px "Hoefler Text", Baskerville, Georgia, serif; fill: var(--ink); letter-spacing: -0.04em; }
@@ -874,7 +1242,6 @@ ${groups.map((g) => `  <h2>${g.name}</h2>\n  <div class="grid">${g.html}\n  </di
   <h2>Parked for later</h2>
   <ul class="open">
     <li><b>The trip back</b> How you get from the trail to the desk again.</li>
-    <li><b>QOTD and Links</b> What crashes into the room for each, and which way you leave.</li>
     <li><b>Timing</b> No limits set yet.</li>
     <li><b>Dark mode</b> Flip to light lines on dark once the site has a dark theme.</li>
     <li><b>Hikers</b> Generic for now.</li>
