@@ -1,8 +1,10 @@
 ---
 import "../styles/global.css";
 import HeaderBar from "../components/HeaderBar.astro";
-interface Props { title: string; wideContent?: boolean; header?: boolean; }
-const { title, wideContent = false, header = true } = Astro.props;
+interface Props { title: string; wideContent?: boolean; header?: boolean; bleed?: boolean; }
+const { title, wideContent = false, header = true, bleed = false } = Astro.props;
+// bleed: the page fills the window, with no column and no gutters
+const mainStyle = bleed ? "width: 100%; padding: 0" : wideContent ? "--main-width: 51.25rem" : undefined;
 ---
 <!doctype html>
 <html lang="en">
@@ -18,7 +20,7 @@ const { title, wideContent = false, header = true } = Astro.props;
   <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
     {header && <HeaderBar />}
-    <main id="main-content" style={wideContent ? "--main-width: 51.25rem" : undefined}><slot /></main>
+    <main id="main-content" style={mainStyle}><slot /></main>
   </body>
 </html>
 <style>

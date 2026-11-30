@@ -3,20 +3,11 @@ import Layout from "../layouts/Layout.astro";
 import Intro from "../components/Intro.astro";
 import PersonalProjects from "../components/PersonalProjects.astro";
 ---
-<Layout title="Alex Xu" wideContent header={false}>
-  <Intro />
-  <div class="home">
-    <div class="introduction">
-      <p>I immortalize here my quests and questions, my blunders and breakthroughs. I currently build agents at Sierra. Previously, I shitposted professionally at Reddit.</p>
-    </div>
+<Layout title="Alex Xu" header={false} bleed>
+  <!-- The picture is the whole page. The words below are the About text: the menu's About link scrolls them up the screen. -->
+  <Intro>
+    <h2 class="about-title">About</h2>
+    <p>I immortalize here my quests and questions, my blunders and breakthroughs. I currently build agents at Sierra. Previously, I shitposted professionally at Reddit.</p>
     <PersonalProjects />
-  </div>
+  </Intro>
 </Layout>
-<style>
-  .home { max-width: var(--reading-width); margin: 28px 0 0; transition: opacity 0.6s; }
-  .introduction p { font-size: 18px; line-height: var(--leading-body); margin: 0 0 14px; }
-  /* No header on this page: the name and the links are in the picture. */
-  :global(.intro) { margin-top: clamp(28px, 5vw, 56px); }
-  /* While the intro plays, the words wait. */
-  :global(html.intro-on) .home { opacity: 0; }
-</style>

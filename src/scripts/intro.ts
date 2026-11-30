@@ -1,7 +1,8 @@
 // Plays the opening on the home page. The drawing is already on the page (src/components/Intro.astro).
-// Order of play: bridge -> the order -> the jump (loops until a click) -> pull back out of the monitor -> home.
+// Order of play: bridge -> the order (waits for a click) -> the jump -> pull back out of the monitor -> home.
 // From home, the Adventures link plays one more scene before the browser leaves: a backpack through the
-// window, the fall off the page, the landing on the trail.
+// window, the fall off the page, the landing on the trail. The About link turns the camera to the next wall,
+// where a projector shows the About text scrolling away.
 
 type State = "boot" | "bridge" | "order" | "jump" | "pull" | "home";
 type Mode = "idle" | "alert" | "brace";
@@ -253,6 +254,7 @@ export function startIntro(root: HTMLElement) {
   const $ = <T extends Element = SVGGElement>(sel: string) => root.querySelector<T>(sel)!;
   const svg = $<SVGSVGElement>("svg");
   const cam = $("#i-cam");
+  const pan = `translateX(${getComputedStyle(root).getPropertyValue("--pan").trim()})`; // where the camera rests at home
   const frame = $("#i-frame");
   const figure = $("#i-figure");
   const stars = $("#i-stars");
@@ -269,7 +271,17 @@ export function startIntro(root: HTMLElement) {
   const text = line.dataset.text ?? "";
   const crews = [...root.querySelectorAll<SVGGElement>(".crew")].map((el, n) => new Crew(el, n));
 
-  let state: State = "boot";
+  /** The part of the drawing the window shows, in drawing units. The 640 by 360 frame is fitted inside the
+   *  window, so this is wider or taller than the frame. */
+  const view = () => {
+    const r = root.getBoundingClientRect();
+    const k = Math.min(r.width / 640, r.height / 360) || 1;
+    const w = r.width / k;
+    const h = r.height / k;
+    return { left: 320 - w / 2, right: 320 + w / 2, top: 180 - h / 2, bottom: 180 + h / 2 };
+  };
+
+  let state = (root.dataset.state ?? "boot") as State; // "home" when the page was left as a still (less motion asked for)
   let step = 0; // goes up on every change of state, so a step that was waiting knows it is out of date
   let typed = false;
   let rush = false;
@@ -305,7 +317,7 @@ export function startIntro(root: HTMLElement) {
     while (mine === shift) {
       await wait(rand(2600, 4800));
       if (mine !== shift) return;
-      svg.animate(poses("none", "translateY(2.5px)", "translateY(-1.5px)", "none"), { duration: 260 });
+      if (!aboutOn) svg.animate(poses("none", "translateY(2.5px)", "translateY(-1.5px)", "none"), { duration: 260 });
       figure.animate(poses("none", ["translateY(1.2px) scale(1.03, 0.97)", 0.3], ["translateY(-0.8px) scale(0.99, 1.02)", 0.65], "none"), { duration: 520 });
       order.forEach((c, i) => setTimeout(() => mine === shift && hop(c, 3.4, 560), i * 85));
     }
@@ -357,13 +369,14 @@ export function startIntro(root: HTMLElement) {
     }
     typed = true;
     next.style.visibility = "";
-    // the line stays up until a click, or 3 seconds
-    await wait(3000);
-    if (mine === step) jump();
+    // the line stays up until a click. After 5 seconds a prompt says so.
+    await wait(5000);
+    if (mine === step) root.dataset.hint = "";
   }
 
   async function jump() {
     const mine = set("jump");
+    delete root.dataset.hint;
     over.animate([{ opacity: getComputedStyle(over).opacity }, { opacity: 0 }], { duration: 160 });
     over.style.opacity = "0";
     settle(frame, "none", 320, "ease-in-out");
@@ -376,8 +389,9 @@ export function startIntro(root: HTMLElement) {
     figure.animate(poses("none", ["translateY(1.6px) scale(1.04, 0.96)", 0.25], ["translateY(-0.6px) scale(0.99, 1.02)", 0.6], "none"), { duration: 760 });
     crewMode("brace");
 
-    await wait(5000);
-    if (mine === step) root.dataset.hint = "";
+    // a few seconds of hyperspace, then the camera pulls back by itself
+    await wait(2600);
+    if (mine === step) pull();
   }
 
   async function pull() {
@@ -393,17 +407,16 @@ export function startIntro(root: HTMLElement) {
       { duration: 1500, easing: "cubic-bezier(0.3, 0, 0.2, 1)" },
     );
     const zoom = getComputedStyle(cam).transform;
-    const a = cam.animate([{ transform: zoom }, { transform: "none" }], { duration: 2000, easing: "cubic-bezier(0.62, 0, 0.2, 1)", fill: "forwards" });
+    const a = cam.animate([{ transform: zoom }, { transform: pan }], { duration: 2000, easing: "cubic-bezier(0.62, 0, 0.2, 1)", fill: "forwards" });
     await done(a);
     if (mine !== step) return;
     set("home");
     a.cancel();
-    document.documentElement.classList.remove("intro-on");
     openMenu(true);
   }
 
   // ---------------------------------------------------------------------------------------------
-  // The menu: a black panel on the right of the room with the site's links on it.
+  // The menu: a black panel on the left of the room with the site's links on it.
   // ---------------------------------------------------------------------------------------------
 
   const menu = $("#i-menu");
@@ -412,31 +425,41 @@ export function startIntro(root: HTMLElement) {
   const items = [...root.querySelectorAll<SVGAElement>(".m-item")];
   const picked = () => items.find((it) => it.classList.contains("sel"));
   const pickItem = (it: SVGAElement) => items.forEach((o) => o.classList.toggle("sel", o === it));
-  const menuOpen = () => "menu" in root.dataset && !trip;
+  const menuOpen = () => "menu" in root.dataset && !trip && !aboutOn;
+  /** How far the panel has to go to be out of the window on the left. */
+  const offLeft = () => {
+    const v = view();
+    return v.left - (208 - (44 / 372) * (v.top + 6)) - 20;
+  };
 
-  /** Show the menu. With `slam`, the panel shoots in from the right and the links land one after another. */
+  /** Show the menu. With `slam`, the panel shoots in from the left and the links land one after another. */
   function openMenu(slam: boolean) {
     root.dataset.menu = "";
     menu.style.transform = "";
     pickItem(items[0]);
     if (!slam) return;
-    panel.animate([{ transform: "translateX(240px)" }, { transform: "translateX(-10px)", offset: 0.7 }, { transform: "none" }], { duration: 300, easing: OUT });
-    plate.animate([{ transform: "scale(0)" }, { transform: "scale(1.2)", offset: 0.7 }, { transform: "none" }], { duration: 240, delay: 200, fill: "backwards" });
+    panel.animate([{ transform: `translateX(${offLeft()}px)` }, { transform: "translateX(10px)", offset: 0.7 }, { transform: "none" }], { duration: 300, easing: OUT });
+    land(200);
+  }
+
+  /** The name and the links land on the panel one after another. */
+  function land(delay: number) {
+    plate.animate([{ transform: "scale(0)" }, { transform: "scale(1.2)", offset: 0.7 }, { transform: "none" }], { duration: 240, delay, fill: "backwards" });
     items.forEach((it, i) =>
       it.animate(
         [
-          { transform: "translate(190px, -24px)", opacity: 0 },
-          { transform: "translate(-8px, 1px)", opacity: 1, offset: 0.7 },
+          { transform: "translate(-190px, 24px)", opacity: 0 },
+          { transform: "translate(8px, -1px)", opacity: 1, offset: 0.7 },
           { transform: "none", opacity: 1 },
         ],
-        { duration: 240, delay: 230 + i * 90, easing: OUT, fill: "backwards" },
+        { duration: 240, delay: delay + 30 + i * 90, easing: OUT, fill: "backwards" },
       ),
     );
   }
 
-  /** The whole menu leaves to the right. */
+  /** The whole menu leaves to the left. */
   function closeMenu() {
-    return done(settle(menu, "translateX(260px)", 170, IN)).then(() => {
+    return done(settle(menu, `translateX(${offLeft()}px)`, 190, IN)).then(() => {
       delete root.dataset.menu;
     });
   }
@@ -454,19 +477,255 @@ export function startIntro(root: HTMLElement) {
     for (const a of root.getAnimations({ subtree: true })) if (!(a instanceof CSSAnimation)) a.cancel();
     over.style.opacity = "0";
     frame.style.transform = "";
+    cam.style.transform = "";
     delete root.dataset.hint;
     root.dataset.warp = "";
     set("home");
     crewMode("brace");
-    document.documentElement.classList.remove("intro-on");
     openMenu(false);
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // About: the camera turns to the next wall, where a projector throws a picture. The About text scrolls up
+  // that picture and away into the distance. Each word is moved and sized here, frame by frame: text on a
+  // tilted HTML box comes out with some letters leaning and some not in Chrome.
+  // ---------------------------------------------------------------------------------------------
+
+  const about = root.querySelector<HTMLElement>(".about")!;
+  const screen = root.querySelector<HTMLElement>(".about-screen")!;
+  const reel = root.querySelector<HTMLElement>(".about-text")!;
+  const thrown = $<SVGRectElement>("#b-screen"); // the picture on the wall
+  const aboutItem = items.find((it) => it.getAttribute("href") === "#about");
+  const lessMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const turner = root.querySelector<HTMLElement>(".turn")!;
+  const TURN = "cubic-bezier(0.65, 0, 0.25, 1)";
+  let eye = 0; // how far the camera is from each wall, in pixels
+  /** The room turned `deg` degrees about the camera. */
+  const yaw = (deg: number) => `translateZ(${eye}px) rotateY(${deg}deg) translateZ(${-eye}px)`;
+  const findEye = () => {
+    const r = root.getBoundingClientRect();
+    eye = spots.eye * Math.min(r.width / 640, r.height / 360);
+    root.style.setProperty("--eye", `${eye}px`);
+  };
+  const SPEED = 0.15; // the words go this far up the plane each second, in picture heights
+  // The words lie on a plane tipped back 65 degrees from the picture's bottom edge. The eye is 1.81 picture
+  // heights from the picture and 0.355 above its bottom edge. The page's CSS (.about-sky) uses the same numbers.
+  const SIN = 0.9063;
+  const COS = 0.4226;
+  const EYE_FAR = 1.81;
+  const EYE_UP = 0.355;
+  const GONE = 5.2; // this many picture heights up the plane, a word has faded out
+  const ink = root.querySelector<HTMLCanvasElement>(".about-ink")!;
+  const videoOpen = () => !!about.querySelector("dialog[open]");
+  type Word = { el: HTMLElement; u: number; y: number; off: boolean };
+  let words: Word[] | undefined;
+  let size = { h: 1, tall: 0 }; // height of the picture, and of the text laid out flat
+  let aboutOn = false;
+  let leaving = false;
+  let rolling = 0; // goes up each time the words start or stop
+  let held = false; // the words wait while the pointer is on a link or a video is open
+
+  /** Put every word in a box of its own, once, so each can be moved alone. */
+  function split() {
+    const list: Word[] = [];
+    const box = (text: string) => {
+      const el = document.createElement("span");
+      el.className = "w";
+      el.textContent = text;
+      list.push({ el, u: 0, y: 0, off: false });
+      return el;
+    };
+    const walker = document.createTreeWalker(reel, NodeFilter.SHOW_TEXT);
+    const texts: Text[] = [];
+    while (walker.nextNode()) {
+      const t = walker.currentNode as Text;
+      if (t.data.trim() && !t.parentElement?.closest("dialog, script, style")) texts.push(t);
+    }
+    for (const t of texts) {
+      t.replaceWith(
+        ...t.data
+          .split(/(\s+)/)
+          .filter(Boolean)
+          .map((part) => (part.trim() ? box(part) : " ")),
+      );
+    }
+    // a list's own bullets cannot be moved, so each item gets a dot that can
+    for (const li of reel.querySelectorAll("li")) {
+      const dot = box("•");
+      dot.classList.add("w-dot");
+      li.prepend(dot, " ");
+    }
+    return list;
+  }
+
+  /** Fit the text box to the picture on the wall, note where each word sits with the text laid out flat, and
+   *  paint the flat text on the canvas. */
+  function measure() {
+    const on = thrown.getBoundingClientRect();
+    const all = root.getBoundingClientRect();
+    Object.assign(screen.style, { left: `${on.left - all.left}px`, top: `${on.top - all.top}px`, width: `${on.width}px`, height: `${on.height}px` });
+    for (const w of words!) w.el.style.transform = "";
+    const flat = reel.getBoundingClientRect();
+    const mid = flat.left + flat.width / 2;
+
+    // the canvas holds more pixels than it shows, as the near words are drawn larger than life
+    const ratio = Math.min(devicePixelRatio * 1.5, Math.sqrt(9e6 / (flat.width * flat.height)));
+    ink.width = Math.round(flat.width * ratio);
+    ink.height = Math.round(flat.height * ratio);
+    Object.assign(ink.style, { width: `${flat.width}px`, height: `${flat.height}px`, marginLeft: `${-flat.width / 2}px` });
+    const pen = ink.getContext("2d")!;
+    pen.scale(ratio, ratio);
+    const paper = getComputedStyle(root).getPropertyValue("--paper").trim() || "#fff";
+
+    for (const w of words!) {
+      const r = w.el.getBoundingClientRect();
+      w.u = r.left + r.width / 2 - mid; // from the middle line
+      w.y = r.top + r.height / 2 - flat.top; // from the top of the text
+      const look = getComputedStyle(w.el);
+      if (look.display === "none") continue;
+      pen.font = `${look.fontStyle} ${look.fontWeight} ${look.fontSize} ${look.fontFamily}`;
+      const m = pen.measureText(w.el.textContent ?? "");
+      const x = r.left - flat.left;
+      // the word's box is one line tall, with the letters set in the middle of it
+      const base = r.top - flat.top + (r.height - m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 + m.fontBoundingBoxAscent;
+      pen.fillStyle = paper;
+      pen.fillText(w.el.textContent ?? "", x, base);
+      if (w.el.closest("a")) {
+        const px = parseFloat(look.fontSize);
+        pen.fillStyle = "#aaa";
+        pen.fillRect(x, base + px * 0.13, r.width, Math.max(1, px / 15));
+      }
+    }
+    size = { h: on.height, tall: flat.height };
+  }
+
+  /** Show the words with the top of the text `run` pixels up the plane from the picture's bottom edge. */
+  function draw(run: number) {
+    const h = size.h;
+    const d = EYE_FAR * h;
+    const eye = EYE_UP * h;
+    ink.style.transform = `translateY(${(-run).toFixed(2)}px)`;
+    // the unseen real words follow, so each link is under the pointer where it is seen
+    for (const w of words!) {
+      const far = run - w.y; // how far up the plane this word has gone
+      const off = far < -0.3 * h || far > GONE * h;
+      if (off !== w.off) w.el.style.visibility = (w.off = off) ? "hidden" : "";
+      if (off) continue;
+      const s = d / (d + far * SIN); // things further off are smaller
+      const up = eye + (far * COS - eye) * s; // how high the word shows, above the picture's bottom edge
+      const sy = s * s * (COS + (eye * SIN) / d); // lines also close up with distance
+      w.el.style.transform = `translate(${(w.u * (s - 1)).toFixed(1)}px, ${(h - up - w.y).toFixed(1)}px) scale(${s.toFixed(3)}, ${sy.toFixed(3)})`;
+    }
+  }
+
+  /** Start the words from the bottom. They go until the last one has faded, then About closes. */
+  function roll() {
+    const mine = ++rolling;
+    let run = 0.04; // in picture heights, so a resize does not throw it off
+    let last = performance.now();
+    const tick = (now: number) => {
+      if (mine !== rolling) return;
+      if (!held) run += (Math.min(now - last, 60) / 1000) * SPEED;
+      last = now;
+      draw(run * size.h);
+      if (run * size.h > size.tall + GONE * size.h) return void closeAbout();
+      requestAnimationFrame(tick);
+    };
+    draw(run * size.h);
+    requestAnimationFrame(tick);
+  }
+
+  async function openAbout() {
+    if (state !== "home" || !menuOpen()) return;
+    aboutOn = true;
+    const mine = ++step;
+    if (lessMotion.matches) {
+      root.dataset.about = "still";
+      return;
+    }
+    // the menu leaves, and the camera turns a quarter turn to the wall on the right
+    findEye();
+    root.dataset.about = "turn";
+    closeMenu();
+    await wait(150);
+    const turn = turner.animate([{ transform: yaw(0) }, { transform: yaw(90) }], { duration: 950, easing: TURN, fill: "forwards" });
+    await done(turn);
+    words ??= split();
+    root.dataset.about = "crawl";
+    turn.cancel();
+    measure();
+    held = false;
+    roll();
+    // the words flicker on
+    screen.animate([{ opacity: 0 }, { opacity: 0.8, offset: 0.3 }, { opacity: 0.25, offset: 0.5 }, { opacity: 1 }], { duration: 420 });
+  }
+
+  async function closeAbout() {
+    // a video open over the words has to be closed first: it would vanish with them
+    if (!aboutOn || leaving || videoOpen() || root.dataset.about === "turn") return;
+    step++;
+    if (root.dataset.about === "still") {
+      delete root.dataset.about;
+      aboutOn = false;
+      return;
+    }
+    leaving = true;
+    if (root.dataset.about === "crawl") await done(screen.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: "forwards" }));
+    rolling++;
+    findEye();
+    const turn = turner.animate([{ transform: yaw(90) }, { transform: yaw(0) }], { duration: 850, easing: TURN, fill: "forwards" });
+    root.dataset.about = "turn";
+    screen.getAnimations().forEach((a) => a.cancel());
+    screen.style.cssText = "";
+    ink.style.cssText = "";
+    ink.width = ink.height = 0;
+    for (const w of words ?? []) {
+      w.el.style.cssText = "";
+      w.off = false;
+    }
+    // the camera turns back to the desk and the menu returns
+    await done(turn);
+    delete root.dataset.about;
+    turn.cancel();
+    aboutOn = leaving = false;
+    openMenu(true);
+    if (aboutItem) pickItem(aboutItem);
+  }
+
+  aboutItem?.addEventListener("click", (e) => {
+    e.preventDefault();
+    openAbout();
+  });
+  about.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const at = e.target as Element;
+    if (at.closest("dialog")) return;
+    if (at.closest("a") && !at.closest(".about-back")) {
+      // a link in the words. If it opened a video, the words wait for it.
+      setTimeout(() => (held = videoOpen()));
+      return;
+    }
+    e.preventDefault();
+    closeAbout();
+  });
+  // the words hold still while the pointer is on a link, so it can be clicked
+  for (const a of about.querySelectorAll(".about-text a")) {
+    a.addEventListener("pointerenter", () => (held = true));
+    a.addEventListener("pointerleave", () => (held = videoOpen()));
+  }
+  for (const d of about.querySelectorAll("dialog")) d.addEventListener("close", () => (held = false));
+  window.addEventListener("resize", () => root.dataset.about === "crawl" && measure());
+  // someone arriving at /#about with the script running gets the picture, not the plain page of text
+  if (location.hash === "#about") {
+    location.hash = "";
+    history.replaceState(null, "", location.pathname + location.search);
   }
 
   // ---------------------------------------------------------------------------------------------
   // Adventures
   // ---------------------------------------------------------------------------------------------
 
-  const spots = JSON.parse($("#a-fx").dataset.at ?? "{}") as { drop: number; packHit: number[]; packFall: number[]; packLand: number[]; faller: number[]; land: number[] };
+  const spots = JSON.parse($("#a-fx").dataset.at ?? "{}") as { drop: number; packHit: number[]; packFall: number[]; packLand: number[]; faller: number[]; land: number[]; eye: number };
   const world = $("#a-world");
   const tip = $("#a-tip");
   const sitHit = $("#a-sit-hit");
@@ -496,12 +755,16 @@ export function startIntro(root: HTMLElement) {
   let trip: string | null = null; // where the Adventures scene ends up, while it is playing
 
   async function adventure(href: string) {
+    if (aboutOn) return;
     if (state !== "home") skip();
     trip = href;
     const mine = ++step;
     const live = () => mine === step;
     const P = spots;
+    // the menu leaves and the room slides back to the middle of the frame
+    settle(cam, "none", 280, "ease-in-out");
     await closeMenu();
+    await wait(100);
     if (!live()) return;
 
     // 1. The backpack comes through the window.
@@ -616,6 +879,7 @@ export function startIntro(root: HTMLElement) {
       el.style.transform = "";
       el.style.opacity = "";
     }
+    cam.style.transform = "";
     delete root.dataset.adv;
     delete root.dataset.hit;
     delete root.dataset.wave;
@@ -626,7 +890,6 @@ export function startIntro(root: HTMLElement) {
     if (e.persisted && trip) unwind();
   });
 
-  const lessMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   for (const link of items.filter((it) => (it.getAttribute("href") ?? "").replace(/\/$/, "") === "/adventure-pics")) {
     link.addEventListener("click", (e) => {
       // a new-tab click, less motion asked for, or the picture scrolled away: just follow the link
@@ -649,6 +912,10 @@ export function startIntro(root: HTMLElement) {
   document.addEventListener("keydown", (e) => {
     const at = document.activeElement;
     const free = !at || at === document.body || at === root;
+    if (aboutOn) {
+      if (e.key === "Escape") closeAbout();
+      return;
+    }
     if (menuOpen()) {
       // up and down move through the menu; Enter opens the picked link
       const onItem = items.includes(at as SVGAElement);
@@ -679,7 +946,7 @@ export function startIntro(root: HTMLElement) {
       shift++;
       root.getAnimations({ subtree: true }).forEach((a) => a.pause());
     };
-    Object.assign(window, { intro: { bridge, order, jump, pull, skip, crewMode, crews, freeze, adventure, unwind, openMenu } });
+    Object.assign(window, { intro: { bridge, order, jump, pull, skip, crewMode, crews, freeze, adventure, unwind, openMenu, openAbout, closeAbout } });
   }
 
   root.dataset.ready = "";

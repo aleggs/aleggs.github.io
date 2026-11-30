@@ -416,6 +416,35 @@ export function room(o = {}) {
   return s;
 }
 
+// The wall to the right of the desk wall. For About the camera turns a quarter turn to face it: a projector on
+// a stool throws a picture on the wall, and the page lays the About text over that picture.
+// It is drawn face on, in the same 640 by 360 frame, as the camera sees it once it has turned.
+// `eye`: how far the camera stands from each wall. It puts the corner between the two walls that far to the
+// right of the middle of the desk wall, and that far to the left of the middle of this one.
+export const ABOUT = { eye: 440, floor: 262, screen: { x: 120, y: 22, w: 400, h: 225 } };
+
+export function aboutWall() {
+  const { x, y, w, h } = ABOUT.screen;
+  const cx = x + w / 2;
+  const top = 292; // top of the projector
+  const R = rng(23);
+  // the thrown picture: black, with stars
+  let s = `<rect id="b-screen" x="${x}" y="${y}" width="${w}" height="${h}" class="k"/>`;
+  for (let i = 0; i < 56; i++) s += circ(x + 6 + R() * (w - 12), y + 6 + R() * (h - 12), 0.4 + Math.pow(R(), 2.4) * 1.1, "kp");
+  // the edges of the beam, from the lens to the picture's lower corners
+  s += ln(cx - 18, top + 1, x + 2, y + h + 3, "thin") + ln(cx + 18, top + 1, x + w - 2, y + h + 3, "thin");
+  // stool
+  s += ln(cx - 36, top + 36, cx - 45, top + 86) + ln(cx + 36, top + 36, cx + 45, top + 86) + ln(cx - 41, top + 62, cx + 41, top + 62);
+  s += rect(cx - 47, top + 30, 94, 7, 2, "pf");
+  // projector, seen from behind: vents, a light, and a cable off to the wall
+  s += path(`M${cx + 30},${top + 22} C${cx + 62},${top + 24} ${cx + 52},${top + 46} ${cx + 84},${top + 42} S${cx + 132},${top - 10} ${cx + 168},${ABOUT.floor + 4}`);
+  s += rect(cx - 34, top, 68, 30, 5, "pf");
+  for (let i = 0; i < 5; i++) s += ln(cx - 24, top + 7 + i * 4, cx + 6, top + 7 + i * 4, "thin");
+  s += circ(cx + 22, top + 9, 1.7, "k") + rect(cx + 15, top + 16, 14, 7, 1.5);
+  s += rect(cx - 27, top + 30, 8, 2.5, 1, "k") + rect(cx + 19, top + 30, 8, 2.5, 1, "k");
+  return s;
+}
+
 function chairBase() {
   const hub = [320, 303];
   const ends = [234, 306, 162, 18, 90].map((deg) => {
