@@ -1,0 +1,427 @@
+---
+// PROTOTYPE: the home page laid out for a phone held upright. Not linked from anywhere yet.
+// The picture is 360 by 640. The opening is a comic page: the bridge in a panel on top, the commander's still
+// and the line underneath. After the jump the camera pulls back out of the monitor, and the menu slides up as a
+// black slanted panel under the room. Menu items go to the normal pages for now.
+import Layout from "../layouts/Layout.astro";
+import { bridgeParts, room, seatedBackParts, overheadParts, OVER, SCREEN, W, H } from "../intro/storyboard.mjs";
+import quotes from "../data/qotd.json";
+import { portrait, EXPR } from "../intro/portrait.mjs";
+import { NAV_LINKS } from "../nav";
+
+const PW = 360;
+const PH = 640;
+const FAR = 3000;
+const b = bridgeParts("mb");
+const sit = seatedBackParts();
+const ink = `class="ink" filter="url(#wobble)"`;
+const still = (c: any) => c.foot + `<g stroke-width="1.2">${c.frames[0].body}${c.frames[0].head}</g>` + c.seat + c.back;
+const origin = `style="transform-origin:${b.vanish[0]}px ${b.vanish[1]}px"`;
+
+// The camera. At the start the monitor's screen fills a panel 640 wide whose middle 360 shows: PANEL.
+// At home the room is drawn a little small, so the window and the whole desk fit across the phone.
+const PANEL = { y: 56, h: H }; // the bridge panel on the opening page
+const zoom = W / SCREEN.w;
+const camStart = `translate(${(PW - W) / 2}px, ${PANEL.y}px) scale(${zoom}) translate(${-SCREEN.x}px, ${-SCREEN.y}px)`;
+const HOME = { s: 0.82, x: -51, y: 64 };
+const camHome = `translate(${HOME.x}px, ${HOME.y}px) scale(${HOME.s}) translate(0px, 0px)`;
+
+// The menu: a black panel under the room with a slanted top edge. Each link leans back a little.
+const TILT = -5;
+const edgeY = (x: number) => 380 - (34 / PW) * x;
+const items = [...NAV_LINKS, { href: "/#about", label: "About" }].map(({ href, label }, i) => {
+  const x = [30, 54, 36, 58][i % 4];
+  const y = 462 + i * 49;
+  const w = label.length * 19.5 + 26;
+  const shard = [[x - 12, y - 31], [x + w, y - 34], [x + w - 8, y + 11], [x - 19, y + 9]].map((p) => p.join(",")).join(" ");
+  return (
+    `<a class="m-item" href="${href}" style="--n:${i}"><g transform="rotate(${TILT} ${x} ${y})">` +
+    `<rect x="${x - 22}" y="${y - 36}" width="330" height="48" class="hit"/>` +
+    `<polygon class="m-shard" points="${shard}"/><text x="${x}" y="${y}">${label}</text></g></a>`
+  );
+}).join("");
+const shout = { ...EXPR.shout, extra: "" };
+
+// QOTD on a phone: the same ink cut to the desk from above, but drawn close on one page of a notepad, so the
+// quote is large enough to read. The parts come from the desktop drawing, placed for this frame.
+const quote = quotes[new Date(Date.now()).getDay() % quotes.length];
+const O = overheadParts({ id: "mq" });
+const PAD = { x: 22, y: 134, w: 316, h: 388 }; // the page the quote goes on
+const YOU = 1.7; // how much larger you are drawn here than on the desktop
+const CUP = { s: 1.5, at: [296, 58] }; // the coffee: the ink closes on it
+const cupMove = `translate(${CUP.at[0] - OVER.mug[0] * CUP.s} ${CUP.at[1] - OVER.mug[1] * CUP.s}) scale(${CUP.s})`;
+const rings = Array.from({ length: 13 }, (_, i) => `<circle cx="${PAD.x + 20 + i * 23}" cy="${PAD.y - 9}" r="3.6" class="kp"/>`).join("");
+const over = `
+<g class="ink"><path d="M-40,70 h120 M250,560 h150 M-60,600 h90 M120,30 h70" class="thin"/></g>
+<g ${ink} class="fine"><g transform="${cupMove}">${O.mug}</g></g>
+<g class="ink steam fine"><g transform="${cupMove}">${O.steam.map((d: string) => `<g>${d}</g>`).join("")}</g></g>
+<g ${ink}><g transform="rotate(-2 180 328)">
+  <rect x="${PAD.x - 4}" y="${PAD.y - 22}" width="${PAD.w + 8}" height="${PAD.h + 28}" rx="3" class="k"/>
+  <rect x="${PAD.x}" y="${PAD.y}" width="${PAD.w}" height="${PAD.h}" class="pf"/>${rings}
+</g></g>
+<text x="${PAD.x}" y="${PAD.y - 34}" class="note" style="text-anchor:start">tap to go back</text>
+<g ${ink} id="p-arm"><path id="p-sleeve-edge" class="pl" stroke-width="${(OVER.sleeve + 5) * YOU}"/><path id="p-sleeve" stroke-width="${OVER.sleeve * YOU}"/><g id="p-hand" class="fine"><g transform="scale(${YOU})">${O.hand}</g></g></g>
+<g ${ink} class="fine"><g transform="translate(${180 - 320 * YOU} ${562 - 268 * YOU}) scale(${YOU})">${O.you}${O.head}</g></g>`;
+const spots = JSON.stringify({
+  mug: [HOME.x + 256.5 * HOME.s, HOME.y + 205 * HOME.s],
+  cup: CUP.at,
+  coffee: OVER.coffee * CUP.s,
+  pad: PAD,
+  grip: OVER.grip.map((v: number) => v * YOU),
+  rest: [PAD.x + PAD.w - 18, PAD.y + PAD.h + 22],
+});
+
+const scene = `
+<defs>
+  <pattern id="tone" width="3.4" height="3.4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><circle cx="1.7" cy="1.7" r="0.78" style="fill:var(--i);stroke:none"/></pattern>
+  <filter id="wobble" x="-3%" y="-3%" width="106%" height="106%" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="11" result="n"/>
+    <feDisplacementMap in="SourceGraphic" in2="n" scale="2.4" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+  ${b.clip}
+</defs>
+<g id="p-cam">
+  <g class="ink"><path d="M${-FAR},262 H1 M${W - 1},262 H${W + FAR}"/></g>
+  <g ${ink}>${room({ id: "mr", screen: false })}</g>
+  <g clip-path="url(#mr-scr)">
+    <g transform="translate(${SCREEN.x} ${SCREEN.y}) scale(${SCREEN.w / W})">
+      <rect width="${W}" height="${H}" class="sheet"/>
+      <g ${ink}>${b.wall}</g>
+      <g class="ink" clip-path="url(#mb-clip)">
+        <path d="${b.glass}" class="kp"/>
+        <g id="p-stars">${b.stars}${b.planet}</g>
+        <g id="p-warp"><g class="warp wa" ${origin}>${b.streaks}</g><g class="warp wb" ${origin}>${b.streaks}</g></g>
+      </g>
+      <g ${ink}>${b.fittings}${b.stations.map((st: any) => st.desk + still(st.crew)).join("")}${b.front}</g>
+      <g ${ink} id="p-figure">${b.figure}</g>
+    </g>
+  </g>
+  <g class="ink"><rect x="${SCREEN.x}" y="${SCREEN.y}" width="${SCREEN.w}" height="${SCREEN.h}"/></g>
+  <g ${ink}>${sit.figure}${sit.chair}</g>
+</g>
+<g id="p-over" data-at='${spots}'>${over}</g>
+<g id="p-mat">
+  <path class="mat" fill-rule="evenodd" d="M${-FAR},${-FAR} H${PW + FAR} V${PH + FAR} H${-FAR} Z M0,${PANEL.y} V${PANEL.y + PANEL.h} H${PW} V${PANEL.y} Z"/>
+  <path class="edge" d="M${-FAR},${PANEL.y} H${PW + FAR} M${-FAR},${PANEL.y + PANEL.h} H${PW + FAR}"/>
+</g>
+<g id="p-say">
+  <g class="ink"><g transform="translate(-34 372) scale(0.6)">${portrait(shout, "suit")}</g></g>
+  <g class="ink"><path d="M150,${PANEL.y + PANEL.h + 62} L${PW + FAR},${PANEL.y + PANEL.h + 62} L${PW + FAR},${PANEL.y + PANEL.h + 146} L136,${PANEL.y + PANEL.h + 146} Z" class="ki"/><path d="M332,${PANEL.y + PANEL.h + 122} l12,0 l-6,9 Z" class="kp" id="p-next"/></g>
+  <text class="line" id="p-line" data-text="Initiate jump|to hyperspace!"><tspan x="170" y="${PANEL.y + PANEL.h + 97}"></tspan><tspan x="170" y="${PANEL.y + PANEL.h + 126}"></tspan></text>
+  <text id="p-hint" x="${PW - 12}" y="${PANEL.y + PANEL.h + 166}" class="note">tap anywhere</text>
+</g>
+<g id="p-menu" role="navigation" aria-label="Primary navigation">
+  <g class="ink"><polygon points="${-FAR},${edgeY(-FAR)} ${PW + FAR},${edgeY(PW + FAR)} ${PW + FAR},${PH + FAR} ${-FAR},${PH + FAR}" class="ki"/></g>
+  <g ${ink}><polygon points="-6,${edgeY(-6)} ${PW + 6},${edgeY(PW + 6)} ${PW + 6},${PH + 6} -6,${PH + 6}" class="ki"/></g>
+  <g id="p-name"><g transform="rotate(${TILT} 78 408)">
+    <g class="ink" stroke-width="2"><path d="M28,395 L134,395 L128,421 L22,421 Z" class="pf"/></g>
+    <text x="78" y="413" class="name">ALEX XU</text>
+  </g></g>
+  ${items}
+</g>`;
+---
+<Layout title="Alex Xu" header={false} bleed>
+  <div class="mob" id="mob" data-state="home" style={`--cam-start:${camStart};--cam-home:${camHome}`}>
+    <svg viewBox={`0 0 ${PW} ${PH}`}><Fragment set:html={scene} /></svg>
+    <figure class="m-quote" aria-label="Quote of the day">
+      <blockquote><p class="q-line" data-text={quote.quote}></p></blockquote>
+      <figcaption class="q-line q-by" data-text={`— ${(quote.author || "Anonymous").trim()}`}></figcaption>
+    </figure>
+    <div class="blot" aria-hidden="true"></div>
+  </div>
+</Layout>
+
+<script>
+  // The sequence: bridge (the line types out and waits for a tap), jump, pull back, home.
+  const root = document.getElementById("mob")!;
+  const cam = root.querySelector<SVGGElement>("#p-cam")!;
+  const line = root.querySelector<SVGTextElement>("#p-line")!;
+  const spans = [...line.querySelectorAll("tspan")];
+  const words = (line.dataset.text ?? "").split("|");
+  const less = matchMedia("(prefers-reduced-motion: reduce)");
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  let state = "home";
+  let typed = false;
+  let rush = false;
+  const set = (s: string) => (root.dataset.state = state = s);
+
+  async function bridge() {
+    set("bridge");
+    await wait(500);
+    const total = words.join("").length;
+    for (let n = 1; n <= total; n++) {
+      let left = n;
+      spans.forEach((sp, i) => {
+        sp.textContent = words[i].slice(0, Math.max(0, left));
+        left -= words[i].length;
+      });
+      if (!rush) await wait(34);
+    }
+    typed = true;
+    root.dataset.ready = "";
+  }
+
+  async function jump() {
+    set("jump");
+    await wait(1150);
+    set("pull");
+    const style = getComputedStyle(root);
+    const a = cam.animate([{ transform: style.getPropertyValue("--cam-start") }, { transform: style.getPropertyValue("--cam-home") }], { duration: 1250, easing: "cubic-bezier(0.6, 0, 0.2, 1)", fill: "forwards" });
+    await a.finished;
+    set("home");
+    a.cancel();
+  }
+
+  // ---- QOTD: ink from the mug, then the notepad from above ----
+  const spots = JSON.parse(root.querySelector<SVGGElement>("#p-over")!.dataset.at!) as { mug: number[]; cup: number[]; coffee: number; pad: { x: number; y: number; w: number; h: number }; grip: number[]; rest: number[] };
+  const blot = root.querySelector<HTMLElement>(".blot")!;
+  const box = root.querySelector<HTMLElement>(".m-quote")!;
+  const sleeves = [root.querySelector("#p-sleeve-edge")!, root.querySelector("#p-sleeve")!];
+  const hand = root.querySelector("#p-hand")!;
+  const lines = [...box.querySelectorAll<HTMLElement>(".q-line")].map((el) => {
+    const on = document.createElement("span");
+    const off = document.createElement("span");
+    off.className = "q-off";
+    el.append(on, off);
+    return { text: el.dataset.text ?? "", on, off };
+  });
+  const letters = lines.reduce((n, l) => n + l.text.length, 0);
+  let scene = "";
+  let busy = false;
+  let written = false;
+  let hurry = false;
+  let writing = 0;
+
+  /** How the 360 by 640 picture sits in the window. */
+  const fit = () => {
+    const r = root.getBoundingClientRect();
+    return { k: Math.min(r.width / 360, r.height / 640) || 1, cx: r.width / 2, cy: r.height / 2, w: r.width, h: r.height, left: r.left, top: r.top };
+  };
+  const toPx = ([x, y]: number[], f = fit()) => [f.cx + (x - 180) * f.k, f.cy + (y - 320) * f.k];
+  function spill(at: number[], r0: number, r1: number, ms: number, easing: string) {
+    const old = blot.getAnimations();
+    blot.style.visibility = "visible";
+    const circle = (r: number) => `circle(${Math.max(0, r).toFixed(1)}px at ${at[0].toFixed(1)}px ${at[1].toFixed(1)}px)`;
+    const a = blot.animate([{ clipPath: circle(r0) }, { clipPath: circle(r1) }], { duration: ms, easing, fill: "forwards" });
+    old.forEach((o) => o.cancel());
+    return a.finished;
+  }
+  const dry = () => {
+    blot.getAnimations().forEach((a) => a.cancel());
+    blot.style.visibility = "";
+  };
+  function show(n: number) {
+    let left = n;
+    let last: Text | null = null;
+    for (const l of lines) {
+      const take = Math.max(0, Math.min(l.text.length, left));
+      left -= take;
+      l.on.textContent = l.text.slice(0, take);
+      l.off.textContent = l.text.slice(take);
+      if (take && l.on.firstChild) last = l.on.firstChild as Text;
+    }
+    return last;
+  }
+  /** The pen's tip at `tip`. The forearm runs off down and to the right. */
+  function pose(tip: number[]) {
+    const w = [tip[0] + spots.grip[0], tip[1] + spots.grip[1]];
+    const d = `M${w[0].toFixed(1)},${w[1].toFixed(1)} L${(w[0] + 150).toFixed(1)},${(w[1] + 520).toFixed(1)}`;
+    for (const el of sleeves) el.setAttribute("d", d);
+    hand.setAttribute("transform", `translate(${tip[0].toFixed(1)} ${tip[1].toFixed(1)})`);
+  }
+  function lay(shown = 0) {
+    const f = fit();
+    const p = spots.pad;
+    const [left, top] = toPx([p.x, p.y], f);
+    Object.assign(box.style, { left: `${left}px`, top: `${top}px`, width: `${p.w * f.k}px`, height: `${p.h * f.k}px`, padding: `${24 * f.k}px ${20 * f.k}px ${16 * f.k}px ${24 * f.k}px` });
+    show(letters);
+    let lo = 6;
+    let hi = Math.max(lo, box.clientWidth * 0.1);
+    for (let i = 0; i < 12; i++) {
+      const mid = (lo + hi) / 2;
+      box.style.fontSize = `${mid}px`;
+      if (box.scrollHeight > box.clientHeight + 0.5) hi = mid;
+      else lo = mid;
+    }
+    box.style.fontSize = `${lo}px`;
+    show(shown);
+  }
+  function write() {
+    const mine = ++writing;
+    written = hurry = false;
+    const span = Math.max(1300, Math.min(4600, letters * 30));
+    const start = performance.now();
+    let tip = [...spots.rest];
+    const range = document.createRange();
+    const tick = (now: number) => {
+      if (mine !== writing) return;
+      const t = hurry ? 1 : Math.min(1, (now - start) / span);
+      const last = show(Math.round(letters * t));
+      let aim = spots.rest;
+      if (t < 1 && last && last.length) {
+        range.setStart(last, last.length - 1);
+        range.setEnd(last, last.length);
+        const r = range.getBoundingClientRect();
+        const f = fit();
+        aim = [180 + (r.right - f.left - f.cx) / f.k + 2, 320 + (r.bottom - f.top - f.cy) / f.k - 4 + Math.sin(now / 38) * 2.4];
+      }
+      tip = [tip[0] + (aim[0] - tip[0]) * 0.4, tip[1] + (aim[1] - tip[1]) * 0.4];
+      pose(tip);
+      if (t >= 1) written = true;
+      if (t < 1 || Math.hypot(aim[0] - tip[0], aim[1] - tip[1]) > 0.3) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+  async function openQuote() {
+    if (state !== "home" || scene || busy) return;
+    busy = true;
+    scene = "quote";
+    root.dataset.menu = "off";
+    await wait(220);
+    const f = fit();
+    const from = toPx(spots.mug, f);
+    const full = Math.hypot(f.w, f.h) + 4;
+    await spill(from, 0, 9 * f.k, 200, "ease-out");
+    await wait(130);
+    await spill(from, 9 * f.k, full, 520, "cubic-bezier(0.5, 0, 0.9, 0.5)");
+    root.dataset.scene = "quote";
+    lay();
+    pose(spots.rest);
+    await wait(110);
+    await spill(toPx(spots.cup, f), full, spots.coffee * f.k, 600, "cubic-bezier(0.25, 0.7, 0.3, 1)");
+    dry();
+    busy = false;
+    write();
+  }
+  async function closeQuote() {
+    if (scene !== "quote" || busy) return;
+    busy = true;
+    writing++;
+    const f = fit();
+    const full = Math.hypot(f.w, f.h) + 4;
+    await spill(toPx(spots.cup, f), spots.coffee * f.k, full, 460, "cubic-bezier(0.5, 0, 0.9, 0.5)");
+    delete root.dataset.scene;
+    await wait(110);
+    await spill(toPx(spots.mug, f), full, 0, 560, "cubic-bezier(0.25, 0.7, 0.3, 1)");
+    dry();
+    delete root.dataset.menu;
+    scene = "";
+    busy = false;
+  }
+  const quoteLink = [...root.querySelectorAll<SVGAElement>(".m-item")].find((a) => (a.getAttribute("href") ?? "").replace(/\/$/, "") === "/qotd");
+  quoteLink?.addEventListener("click", (e) => {
+    if (less.matches || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // just follow the link
+    e.preventDefault();
+    e.stopPropagation();
+    openQuote();
+  });
+  window.addEventListener("resize", () => {
+    if (scene === "quote" && !busy) lay(written ? letters : 0);
+  });
+
+  root.addEventListener("click", () => {
+    if (scene === "quote") return void (written ? closeQuote() : (hurry = true));
+    if (state === "bridge") typed ? jump() : (rush = true);
+  });
+  // with less motion asked for, or without this script, the page is just the room and the menu
+  // ?skip starts at the menu, for working on the page
+  if (!less.matches && !location.search.includes("skip")) bridge();
+</script>
+
+<style is:global>
+  .mob {
+    --i: var(--ink);
+    --p: var(--paper);
+    position: relative;
+    height: 100vh;
+    height: 100dvh;
+    aspect-ratio: 9 / 16;
+    max-width: 100vw;
+    margin: 0 auto;
+    overflow: hidden;
+    background: var(--paper);
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .mob svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; overflow: visible; }
+  .mob .sheet, .mob .mat { fill: var(--paper); }
+  .mob .edge { fill: none; stroke: var(--ink); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+  .mob .ink { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  .mob .ink .pf { fill: var(--paper); }
+  .mob .ink .k { fill: var(--ink); }
+  .mob .ink .ki { fill: var(--ink); stroke: none; }
+  .mob .ink .kp { fill: var(--paper); stroke: none; }
+  .mob .ink .pl { fill: none; stroke: var(--paper); }
+  .mob .ink .thin { stroke-width: 1.5; }
+  .mob .name { font: 600 13px var(--font-label); letter-spacing: 0.16em; fill: var(--ink); text-anchor: middle; }
+  .mob .line { font: 25px var(--font-display); fill: var(--paper); }
+  .mob .note { font: italic 12px var(--font-body); fill: var(--muted); text-anchor: end; }
+
+  /* the camera */
+  #p-cam { transform: var(--cam-home); }
+  .mob:is([data-state="bridge"], [data-state="jump"]) #p-cam { transform: var(--cam-start); }
+  .mob:not([data-state="home"]) { cursor: pointer; }
+
+  /* the opening page: panel edges, the still and the line */
+  #p-mat, #p-say { opacity: 0; pointer-events: none; transition: opacity 0.3s; }
+  .mob:is([data-state="bridge"], [data-state="jump"]) :is(#p-mat, #p-say) { opacity: 1; }
+  #p-hint, #p-next { opacity: 0; }
+  .mob[data-state="bridge"][data-ready] #p-hint { opacity: 1; transition: opacity 0.4s 2.5s; }
+  .mob[data-state="bridge"][data-ready] #p-next { opacity: 1; animation: p-next 0.9s ease-in-out infinite; }
+  @keyframes p-next { 50% { transform: translateY(3px); } }
+
+  /* the jump: stars give way to streaks */
+  #p-warp { opacity: 0; }
+  .mob:is([data-state="jump"], [data-state="pull"]) #p-warp { opacity: 1; }
+  .mob:is([data-state="jump"], [data-state="pull"]) #p-stars { opacity: 0; }
+  .mob .warp { animation: p-warp 1.05s cubic-bezier(0.45, 0, 0.9, 0.55) infinite; }
+  .mob .wb { animation-delay: -0.52s; }
+  .mob:is([data-state="bridge"], [data-state="home"]) .warp { animation-play-state: paused; }
+  @keyframes p-warp {
+    0% { transform: scale(0.25); opacity: 0; }
+    20% { opacity: 1; }
+    100% { transform: scale(2.6); opacity: 1; }
+  }
+  .mob[data-state="jump"] #p-say { animation: p-shake 0.12s steps(2) infinite; }
+  @keyframes p-shake { 50% { transform: translate(1.5px, -1px); } }
+
+  /* the menu comes up from under the room */
+  #p-menu { transform: translateY(330px); visibility: hidden; }
+  .mob[data-state="home"] #p-menu { transform: none; visibility: visible; transition: transform 0.28s cubic-bezier(0.2, 1.3, 0.4, 1); }
+  .mob .m-item { cursor: pointer; outline: none; }
+  .mob .m-item .hit { fill: transparent; stroke: none; }
+  .mob .m-item text { font: 900 33px var(--font-display); fill: var(--paper); }
+  .mob .m-shard { fill: var(--paper); stroke: var(--ink); stroke-width: 2; opacity: 0; }
+  .mob .m-item:is(:active, :focus-visible) .m-shard { opacity: 1; }
+  .mob .m-item:is(:active, :focus-visible) text { fill: var(--ink); }
+  .mob[data-state="home"] .m-item, .mob[data-state="home"] #p-name { animation: p-item 0.26s cubic-bezier(0.2, 1.2, 0.4, 1) backwards; animation-delay: calc(0.16s + var(--n, -1) * 0.06s); }
+  @keyframes p-item { from { opacity: 0; transform: translateX(-40px); } }
+  .mob[data-state="home"][data-menu="off"] #p-menu { transform: translateY(330px); transition: transform 0.2s ease-in; }
+
+  /* QOTD: the desk from above */
+  #p-over { visibility: hidden; }
+  .mob[data-scene="quote"] #p-over { visibility: visible; }
+  .mob[data-scene="quote"] :is(#p-cam, #p-menu) { visibility: hidden; }
+  .mob[data-scene="quote"] { cursor: pointer; }
+  .mob .fine * { vector-effect: non-scaling-stroke; }
+  .mob .steam > g > g { animation: p-steam 2.6s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 50%; }
+  .mob .steam > g > g + g { animation-delay: -1.3s; }
+  @keyframes p-steam {
+    0% { opacity: 0; transform: scale(0.6) rotate(-25deg); }
+    45% { opacity: 0.95; }
+    100% { opacity: 0; transform: scale(1.3) rotate(30deg); }
+  }
+  .mob .blot { position: absolute; inset: 0; background: var(--ink); visibility: hidden; pointer-events: none; }
+  .m-quote { position: absolute; margin: 0; box-sizing: border-box; visibility: hidden; display: flex; flex-direction: column; color: var(--ink); overflow: hidden; transform: rotate(-2deg); pointer-events: none; }
+  .mob[data-scene="quote"] .m-quote { visibility: visible; }
+  .m-quote blockquote { margin: 0; font: italic 1em / 1.32 var(--font-display); }
+  .m-quote p { margin: 0; }
+  .m-quote .q-by { margin-top: 0.9em; font: italic 0.72em var(--font-body); color: var(--muted); text-align: right; }
+  .m-quote .q-off { visibility: hidden; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mob .warp, .mob[data-state="home"] .m-item, .mob[data-state="home"] #p-name { animation: none; }
+    .mob[data-state="home"] #p-menu { transition: none; }
+  }
+</style>

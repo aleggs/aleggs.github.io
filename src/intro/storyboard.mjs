@@ -555,7 +555,7 @@ export function overheadParts(o = {}) {
   const armL = haloed([ribbon(bend([172, 398], [72, 338], [190, 262]), bendR(27, 24.5, 21.5), 6)], 2.1) + outlined([ribbon([[190, 262], [206, 226]], [18, 15], 5)], 2.1);
   // head: nose, glasses, ears, hair
   let head = circ(hx, hy - 84, 9, "pf");
-  head += rect(hx - 52, hy - 81, 104, 11, 4, "k") + ln(hx - 51, hy - 74, hx - 61, hy) + ln(hx + 51, hy - 74, hx + 61, hy);
+  head += `<g stroke-width="6.5">${path(`M${hx - 53},${hy - 72} Q${hx},${hy - 83} ${hx + 53},${hy - 72}`)}</g>` + ln(hx - 53, hy - 72, hx - 61, hy) + ln(hx + 53, hy - 72, hx + 61, hy);
   head += circ(hx - 62, hy + 6, 12, "pf") + circ(hx + 62, hy + 6, 12, "pf");
   head += path(
     `M${hx - 63},${hy + 8} C${hx - 70},${hy - 29} ${hx - 51},${hy - 55} ${hx - 31},${hy - 59} L${hx - 37},${hy - 73} L${hx - 18},${hy - 63} L${hx - 8},${hy - 78} L${hx + 6},${hy - 63} L${hx + 20},${hy - 75} L${hx + 29},${hy - 61} ` +
