@@ -1,0 +1,315 @@
+---
+// The animated opening on the home page: starship bridge, the order, the jump, then the camera
+// pulls back out of a monitor into the room. The drawing is built here at build time from the
+// same functions that draw the storyboard sheet. src/scripts/intro.ts runs the sequence.
+// It also holds the pieces for the Adventures link: a backpack through the window, the fall, the trail.
+import { bridgeParts, room, seatedBackParts, adventureParts, CUT, SCREEN, W, H } from "../intro/storyboard.mjs";
+import { portrait, EXPR } from "../intro/portrait.mjs";
+import { NAV_LINKS } from "../nav";
+
+const b = bridgeParts("ib");
+const px = ([x, y]: number[]) => `${x.toFixed(1)}px ${y.toFixed(1)}px`;
+const zoom = W / SCREEN.w;
+
+// Each crew member: the chair foot stays put. Above it, the chair and the scribble turn together (crew-top),
+// the scribble can leave the seat (crew-fig), and the head moves on its own.
+const crew = b.stations
+  .map((st: any, n: number) => {
+    const c = st.crew;
+    const frames = (part: "body" | "head") =>
+      c.frames.map((fr: any, i: number) => `<g class="bf f${i}" style="--f:${i}">${fr[part]}</g>`).join("");
+    return (
+      `<g class="crew" data-side="${c.side}" data-x="${c.x.toFixed(1)}" style="--n:${n}">${c.foot}` +
+      `<g class="crew-shake"><g class="crew-top" style="transform-origin:${px(c.pivot)}">` +
+      `<g class="crew-fig" style="transform-origin:${px(c.pivot)}">` +
+      `<g class="crew-body" stroke-width="1.2">${frames("body")}</g>` +
+      `<g class="crew-head" stroke-width="1.2" style="transform-origin:${px(c.headAt)}">${frames("head")}</g></g>` +
+      `${c.seat}${c.back}</g></g>` +
+      `<text class="crew-bang" x="${c.x.toFixed(1)}" y="${(c.top - 5).toFixed(1)}" style="transform-origin:${px([c.x, c.top])}">!</text></g>`
+    );
+  })
+  .join("");
+
+const shout = { ...EXPR.shout, extra: "" };
+
+// Adventures. The room, the sky under it and the trail are stacked in one tall picture (a-world) that
+// slides up as you fall. DROP is how far down the trail sits.
+const A = adventureParts();
+const sit = seatedBackParts();
+const DROP = 1260;
+const cut = CUT.map((p: number[]) => p.join(",")).join(" ");
+const clouds = [[108, 470, 1.1], [540, 560, 0.9], [300, 690, 0.8], [90, 810, 1], [500, 900, 1.2], [210, 1010, 0.7], [590, 1110, 0.9]];
+const spots = JSON.stringify({ drop: DROP, packHit: A.packHit, packFall: A.packFall, packLand: A.packLand, faller: A.fallerAt, land: A.landAt });
+const ink = `class="ink" filter="url(#wobble)"`;
+
+// The menu: a black slanted panel on the right of the room, with the name and the site's links on it.
+// Each link leans back a little. The one picked gets a white shard behind it.
+const TILT = -7;
+const SLOTS = [
+  { x: 472, y: 174, w: 152 },
+  { x: 498, y: 232, w: 88 },
+  { x: 484, y: 288, w: 74 },
+];
+const menu = NAV_LINKS.map(({ href, label }, i) => {
+  const { x, y, w } = SLOTS[i % SLOTS.length];
+  const shard = [[x - 10, y - 28], [x + w + 15, y - 31], [x + w + 7, y + 10], [x - 17, y + 8]].map((p) => p.join(",")).join(" ");
+  return (
+    `<a class="m-item" href="${href}"><g transform="rotate(${TILT} ${x} ${y})">` +
+    `<polygon class="m-shard" points="${shard}"/><text x="${x}" y="${y}" textLength="${w}" lengthAdjust="spacingAndGlyphs">${label}</text></g></a>`
+  );
+}).join("");
+const origin = `style="transform-origin:${px(b.vanish)}"`;
+
+const scene = `
+<defs>
+  <pattern id="tone" width="3.4" height="3.4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><circle cx="1.7" cy="1.7" r="0.78" style="fill:var(--i);stroke:none"/></pattern>
+  <filter id="wobble" x="-3%" y="-3%" width="106%" height="106%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="11" result="n"/>
+    <feDisplacementMap in="SourceGraphic" in2="n" scale="2.4" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+  ${b.clip}
+</defs>
+<g id="a-world" role="img" aria-label="A starship bridge. The commander orders a jump to hyperspace. The view pulls back to show it playing on a monitor at a desk.">
+<g id="i-cam">
+  <g class="ink" filter="url(#wobble)">${room({ id: "ir", screen: false })}</g>
+  <g ${ink} id="a-window">${A.window}</g>
+  <g clip-path="url(#ir-scr)">
+    <g transform="translate(${SCREEN.x} ${SCREEN.y}) scale(${SCREEN.w / W})">
+      <rect width="${W}" height="${H}" class="sheet"/>
+      <g id="i-frame">
+        <g class="ink" filter="url(#wobble)">${b.wall}</g>
+        <g class="ink" clip-path="url(#ib-clip)">
+          <path d="${b.glass}" class="kp"/>
+          <g id="i-stars" ${origin}>${b.stars}</g><g id="i-planet">${b.planet}</g>
+          <g id="i-warp"><g class="warp wa" ${origin}>${b.streaks}</g><g class="warp wb" ${origin}>${b.streaks}</g></g>
+        </g>
+        <g class="ink" filter="url(#wobble)">${b.fittings}${b.stations.map((st: any) => st.desk).join("")}${b.front}</g>
+        <g class="ink" filter="url(#wobble)" id="i-crew">${crew}</g>
+        <g class="ink" filter="url(#wobble)" id="i-figure" style="transform-origin:${px(b.feet)}">${b.figure}</g>
+      </g>
+    </g>
+  </g>
+  <g class="ink"><rect x="${SCREEN.x}" y="${SCREEN.y}" width="${SCREEN.w}" height="${SCREEN.h}"/></g>
+  <g ${ink} id="i-me">
+    <g id="a-tip" style="transform-origin:${px(A.tip)}">
+      <g id="a-sit">${sit.figure}</g>
+      <g id="a-sit-hit" style="transform-origin:320px 230px">${A.hit.figure}</g>
+      <g id="a-chair" style="transform-origin:${px(A.tip)}">${sit.chair}</g>
+    </g>
+  </g>
+</g>
+<g id="a-below">
+  <g ${ink}>${A.floorEdge(H)}</g>
+  <g ${ink}>${clouds.map(([x, y, s]) => A.cloud(x, y, s)).join("")}</g>
+  <g transform="translate(0 ${DROP})">
+    <g ${ink}>${A.land.scene}</g>
+    <g ${ink}>${A.land.hikers.map((h: any) => `<g class="a-hiker" style="transform-origin:${px(h.at)}">${h.body}<g class="a-wave">${h.wave}</g></g>`).join("")}</g>
+    <g ${ink} id="a-you" style="transform-origin:${px([A.landAt[0], A.landAt[1] + 22])}">${A.land.you}</g>
+    <g class="ink" id="a-thud" style="transform-origin:300px 322px">${A.land.thud}</g>
+    <g class="ink" id="a-dust">${A.land.dust.map((d: string, i: number) => `<g style="transform-origin:${i ? "398px 336px" : "206px 340px"}">${d}</g>`).join("")}</g>
+    <g class="ink" id="a-dizzy" style="transform-origin:244px 284px">${A.land.dizzy.join("")}</g>
+  </g>
+</g>
+</g>
+<g id="i-menu" role="navigation" aria-label="Primary navigation">
+  <g id="m-panel"><g ${ink}><polygon points="476,-6 646,-6 646,366 432,366" class="ki"/></g></g>
+  <g id="m-name" style="transform-origin:541px 57px"><g transform="rotate(${TILT} 541 57)">
+    <g class="ink" stroke-width="2"><path d="M492,45 L598,45 L592,70 L486,70 Z" class="pf"/></g>
+    <text x="542" y="62.5" class="name">ALEX XU</text>
+  </g></g>
+  ${menu}
+</g>
+<g id="a-fx" aria-hidden="true" data-at='${spots}'>
+  <g class="ink" id="a-speed">${A.speed}</g>
+  <g class="ink" id="a-shards">${A.shards}</g>
+  <g class="ink" id="a-fall-lines">${A.fallLines}</g>
+  <g ${ink} id="a-faller" style="transform-origin:${px(A.fallerAt)}">${A.faller}</g>
+  <g ${ink} id="a-pack"><g id="a-pack-in">${A.pack}</g></g>
+  <g class="ink" id="a-burst" style="transform-origin:${px(A.burstAt)}">${A.burst}</g>
+  <g id="a-whump" style="transform-origin:240px 84px"><text x="210" y="94" class="sfx" transform="rotate(-12 210 94)">WHUMP</text></g>
+  <g id="a-cut">
+    <clipPath id="a-cut-clip"><polygon points="${cut}"/></clipPath>
+    <g class="ink">
+      <polygon points="${cut}" class="pf"/>
+      <g clip-path="url(#a-cut-clip)"><g transform="translate(674 46) scale(-0.68 0.68)">${portrait(EXPR.hit, "wool")}</g></g>
+      <polygon points="${cut}" stroke-width="3"/>
+    </g>
+    <text id="a-huh" x="486" y="86" class="sfx big" style="transform-origin:500px 76px">!?</text>
+  </g>
+</g>
+<g id="i-over" aria-hidden="true">
+  <g class="ink" id="i-still"><g transform="translate(-14 46) scale(0.7)">${portrait(shout, "suit")}<g id="i-marks" style="transform-origin:212px 290px">${EXPR.shout.extra}</g></g></g>
+  <g id="i-box" style="transform-origin:640px 323px">
+    <g class="ink"><path d="M226,298 L640,298 L640,348 L208,348 Z" class="ki"/><path d="M608,319 l12,0 l-6,9 Z" class="kp" id="i-next"/></g>
+    <text x="256" y="332" class="line" id="i-line" data-text="Initiate jump to hyperspace!"></text>
+  </g>
+  <g id="i-name" style="transform-origin:291px 292px">
+    <g class="ink" stroke-width="2"><path d="M250,280 L338,280 L332,304 L244,304 Z" class="pf"/></g>
+    <text x="291" y="297" class="name">ALEX</text>
+  </g>
+</g>
+<text id="i-hint" aria-hidden="true" x="618" y="344" class="note" style="text-anchor:end">click anywhere</text>`;
+---
+
+<div class="intro" id="intro" data-state="home" data-warp data-menu style={`--zoom:${zoom};--sx:${-SCREEN.x}px;--sy:${-SCREEN.y}px`}>
+  <svg viewBox={`0 0 ${W} ${H}`}>
+    <Fragment set:html={scene} />
+  </svg>
+</div>
+<script is:inline>
+  // Runs before the page paints. The page as sent is the end of the intro: the room, with the jump playing on
+  // the monitor. If the browser can play the intro and the visitor has not asked for less motion, wind it back
+  // to the start. If the script that plays it never arrives, put the end state back.
+  (function () {
+    try {
+      var el = document.getElementById("intro");
+      var root = document.documentElement;
+      if (!el || !el.animate || !("noModule" in HTMLScriptElement.prototype)) return;
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      el.dataset.state = "boot";
+      delete el.dataset.warp;
+      delete el.dataset.menu;
+      root.classList.add("intro-on");
+      setTimeout(function () {
+        if ("ready" in el.dataset) return;
+        el.dataset.state = "home";
+        el.dataset.warp = "";
+        el.dataset.menu = "";
+        root.classList.remove("intro-on");
+      }, 5000);
+    } catch (e) {}
+  })();
+</script>
+<script>
+  import { startIntro } from "../scripts/intro";
+  const el = document.getElementById("intro");
+  if (el) startIntro(el);
+</script>
+
+<style is:global>
+  .intro {
+    --i: var(--ink);
+    --p: var(--paper);
+    position: relative;
+    aspect-ratio: 16 / 9;
+    width: 100%;
+    overflow: hidden;
+    border: 1.5px solid var(--ink);
+    background: var(--paper);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .intro:not([data-state="home"]) { cursor: pointer; }
+  .intro svg { display: block; width: 100%; height: 100%; }
+  .intro .sheet { fill: var(--paper); }
+  .intro .ink { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  .intro .ink .pf { fill: var(--paper); }
+  .intro .ink .k { fill: var(--ink); }
+  .intro .ink .ki { fill: var(--ink); stroke: none; }
+  .intro .ink .kp { fill: var(--paper); stroke: none; }
+  .intro .ink .pl { fill: none; stroke: var(--paper); }
+  .intro .ink .thin { stroke-width: 1.5; }
+  .intro .name { font: 600 13px var(--font-label); letter-spacing: 0.16em; fill: var(--ink); text-anchor: middle; }
+  .intro .line { font: 24px var(--font-display); fill: var(--paper); }
+  .intro .note { font: italic 12px var(--font-body); fill: var(--muted); text-anchor: middle; }
+  .intro .sfx { font: italic 700 19px var(--font-body); fill: var(--ink); letter-spacing: 0.04em; }
+  .intro .sfx.big { font-size: 30px; }
+
+  /* Camera. Until the pull back it is zoomed all the way into the monitor, so the bridge fills the frame. */
+  .intro:not([data-state="home"]) #i-cam { transform: scale(var(--zoom)) translate(var(--sx), var(--sy)); }
+  /* The person at the desk sits between us and the monitor, so they stay out of the picture until the pull back. */
+  .intro:not([data-state="home"], [data-state="pull"]) #i-me { opacity: 0; }
+
+  /* Sky: stars until the jump, then two copies of the streaks rushing outward in turn. */
+  #i-warp { opacity: 0; }
+  .intro[data-warp] #i-warp { opacity: 1; }
+  .intro[data-warp] #i-stars, .intro[data-warp] #i-planet { opacity: 0; }
+  .intro .warp { animation: i-warp 1.05s cubic-bezier(0.45, 0, 0.9, 0.55) infinite paused; }
+  .intro .wb { animation-name: i-warp-b; animation-delay: -0.52s; }
+  .intro[data-warp] .warp { animation-play-state: running; }
+  @keyframes i-warp {
+    0% { transform: scale(0.28); opacity: 0; }
+    22%, 78% { opacity: 1; }
+    100% { transform: scale(2.3); opacity: 0; }
+  }
+  @keyframes i-warp-b {
+    0% { transform: rotate(31deg) scale(0.28); opacity: 0; }
+    22%, 78% { opacity: 1; }
+    100% { transform: rotate(31deg) scale(2.3); opacity: 0; }
+  }
+  .intro[data-state="jump"] svg { animation: i-rumble 0.13s steps(2) infinite; }
+  @keyframes i-rumble {
+    50% { transform: translate(0.7px, -0.6px); }
+  }
+
+  /* Desks at work: rows of keys tick along, screens flicker. */
+  .intro .keys { animation: i-keys 0.56s steps(2) infinite; }
+  .intro .scr { animation: i-scr 3.3s steps(1) infinite; }
+  .intro .scr:nth-of-type(odd) { animation-duration: 4.7s; animation-delay: -1.9s; }
+  .intro .scr:nth-of-type(3n) { animation-duration: 2.9s; animation-delay: -0.8s; }
+  .intro[data-warp] .keys { animation-duration: 0.22s; }
+  .intro[data-warp] .scr { animation-duration: 0.7s; }
+  @keyframes i-keys { to { stroke-dashoffset: -4.8; } }
+  @keyframes i-scr {
+    0%, 100% { opacity: 1; }
+    44% { opacity: 0.7; }
+    48% { opacity: 1; }
+    78% { opacity: 0.82; }
+    81% { opacity: 1; }
+  }
+
+  /* Crew: the scribble is redrawn three ways and cycled, so the line never sits still. */
+  .intro { --boil: 0.42s; }
+  .intro[data-warp] { --boil: 0.27s; }
+  .intro .bf { visibility: hidden; animation: i-boil var(--boil) steps(1) infinite; animation-delay: calc((var(--f) - 3) * var(--boil) / 3); }
+  .intro .f0 { visibility: visible; }
+  @keyframes i-boil {
+    0% { visibility: visible; }
+    33.4%, 100% { visibility: hidden; }
+  }
+  .intro .crew-bang { font: italic 700 13px var(--font-body); fill: var(--ink); stroke: none; text-anchor: middle; opacity: 0; }
+
+  /* The menu. It is only there once the camera is back in the room. */
+  .intro:not([data-menu]) #i-menu { visibility: hidden; }
+  .intro .m-item { cursor: pointer; outline: none; }
+  .intro .m-item text { font: 900 30px var(--font-display); fill: var(--paper); }
+  .intro .m-shard { fill: var(--paper); stroke: var(--ink); stroke-width: 2; opacity: 0; transform-box: fill-box; transform-origin: center; }
+  .intro .m-item:is(.sel, :hover, :focus-visible) .m-shard { opacity: 1; animation: i-shard 0.36s steps(1) infinite; }
+  .intro .m-item:is(.sel, :hover, :focus-visible) text { fill: var(--ink); }
+  @keyframes i-shard {
+    0% { transform: rotate(0deg) scale(1); }
+    50% { transform: rotate(-1.2deg) scale(1.03, 1.06); }
+  }
+
+  /* Adventures. Nothing of it shows until the link is clicked. The script fades each piece in when its moment comes. */
+  .intro:not([data-adv]) :is(#a-window, #a-below, #a-fx) { display: none; }
+  .intro:not([data-hit]) #a-sit-hit, .intro[data-hit] #a-sit { display: none; }
+  .intro[data-adv] { cursor: pointer; }
+  #a-speed, #a-shards, #a-fall-lines, #a-faller, #a-pack, #a-burst, #a-whump, #a-cut, #a-you, #a-thud, #a-dust > g, #a-dizzy, .a-wave { opacity: 0; }
+  .intro[data-adv="fall"] #a-fall-lines { animation: i-lines 0.16s steps(1) infinite; }
+  @keyframes i-lines {
+    0% { transform: translate(0, 0); }
+    33% { transform: translate(-22px, 14px); }
+    66% { transform: translate(18px, -10px); }
+  }
+  .intro[data-wave] .a-wave { opacity: 1; animation: i-blink 0.34s steps(1) infinite; }
+  .intro[data-wave] .a-hiker { animation: i-sway 0.68s ease-in-out infinite alternate; }
+  .intro[data-wave] .a-hiker + .a-hiker { animation-delay: -0.3s; }
+  @keyframes i-sway {
+    from { transform: rotate(-2.5deg); }
+    to { transform: rotate(2.5deg); }
+  }
+
+  /* The line box and the hint. */
+  #i-over { opacity: 0; }
+  #i-next { animation: i-blink 0.9s steps(1) infinite; }
+  @keyframes i-blink { 50% { opacity: 0; } }
+  #i-hint { opacity: 0; transition: opacity 0.5s; }
+  .intro[data-hint] #i-hint { opacity: 1; animation: i-pulse 1.8s ease-in-out infinite; }
+  @keyframes i-pulse { 50% { opacity: 0.45; } }
+
+  /* No motion wanted: one copy of the streaks, standing still. */
+  @media (prefers-reduced-motion: reduce) {
+    .intro .wb { display: none; }
+  }
+</style>

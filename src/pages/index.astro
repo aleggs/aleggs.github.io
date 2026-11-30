@@ -1,30 +1,10 @@
 ---
 import Layout from "../layouts/Layout.astro";
+import Intro from "../components/Intro.astro";
 import PersonalProjects from "../components/PersonalProjects.astro";
 ---
-<Layout title="Alex Xu">
-  <script is:inline>
-    // Runs before the page paints. If the browser supports ES modules and WebGL 2, show the 3D scene
-    // in place of the plain home content.
-    (function () {
-      try {
-        var supported =
-          "noModule" in HTMLScriptElement.prototype &&
-          !!window.WebGL2RenderingContext &&
-          !!document.createElement("canvas").getContext("webgl2");
-        if (!supported) return;
-        var root = document.documentElement;
-        root.classList.add("scene");
-        // If the scene never starts (blocked script, slow network, old browser), show the plain page.
-        setTimeout(function () {
-          if (!root.classList.contains("scene-ready")) root.classList.remove("scene");
-        }, 5000);
-      } catch (e) {}
-    })();
-  </script>
-  <div class="hello-scene">
-    <canvas id="hello-canvas" role="img" aria-label="Hello World"></canvas>
-  </div>
+<Layout title="Alex Xu" wideContent header={false}>
+  <Intro />
   <div class="home">
     <div class="introduction">
       <p>I immortalize here my quests and questions, my blunders and breakthroughs. I currently build agents at Sierra. Previously, I shitposted professionally at Reddit.</p>
@@ -32,24 +12,11 @@ import PersonalProjects from "../components/PersonalProjects.astro";
     <PersonalProjects />
   </div>
 </Layout>
-<script>
-  const root = document.documentElement;
-  const canvas = document.getElementById("hello-canvas");
-  if (root.classList.contains("scene") && canvas instanceof HTMLCanvasElement) {
-    // three.js only loads for browsers that passed the check above.
-    import("../scripts/hello-scene")
-      .then(({ startHelloScene }) => {
-        startHelloScene(canvas);
-        root.classList.add("scene", "scene-ready");
-      })
-      .catch(() => root.classList.remove("scene"));
-  }
-</script>
 <style>
-  .home { max-width: var(--reading-width); margin: 0; }
+  .home { max-width: var(--reading-width); margin: 28px 0 0; transition: opacity 0.6s; }
   .introduction p { font-size: 18px; line-height: var(--leading-body); margin: 0 0 14px; }
-  .hello-scene { display: none; width: 100%; aspect-ratio: 16 / 9; }
-  .hello-scene canvas { display: block; width: 100%; height: 100%; }
-  :global(html.scene) .hello-scene { display: block; }
-  :global(html.scene) .home { display: none; }
+  /* No header on this page: the name and the links are in the picture. */
+  :global(.intro) { margin-top: clamp(28px, 5vw, 56px); }
+  /* While the intro plays, the words wait. */
+  :global(html.intro-on) .home { opacity: 0; }
 </style>
