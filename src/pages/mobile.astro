@@ -4,7 +4,8 @@
 // and the line underneath. After the jump the camera pulls back out of the monitor, and the menu slides up as a
 // black slanted panel under the room. Menu items go to the normal pages for now.
 import Layout from "../layouts/Layout.astro";
-import { bridgeParts, room, seatedBackParts, overheadParts, OVER, SCREEN, W, H } from "../intro/storyboard.mjs";
+import { bridgeParts, room, seatedBackParts, overheadParts, reverseParts, OVER, SCREEN, W, H } from "../intro/storyboard.mjs";
+import { getCollection } from "astro:content";
 import quotes from "../data/qotd.json";
 import { portrait, EXPR } from "../intro/portrait.mjs";
 import { NAV_LINKS } from "../nav";
@@ -62,6 +63,33 @@ const over = `
 <text x="${PAD.x}" y="${PAD.y - 34}" class="note" style="text-anchor:start">tap to go back</text>
 <g ${ink} id="p-arm"><path id="p-sleeve-edge" class="pl" stroke-width="${(OVER.sleeve + 5) * YOU}"/><path id="p-sleeve" stroke-width="${OVER.sleeve * YOU}"/><g id="p-hand" class="fine"><g transform="scale(${YOU})">${O.hand}</g></g></g>
 <g ${ink} class="fine"><g transform="translate(${180 - 320 * YOU} ${562 - 268 * YOU}) scale(${YOU})">${O.you}${O.head}</g></g>`;
+// Links on a phone: the page turns over. The back is the room from the other side: the corkboard fills the wall,
+// the cards are stacked so each is wide enough to read, and you look at us over the black back of the monitor.
+const links = (await getCollection("links")).map((e) => e.data);
+const Rv = reverseParts(links.length);
+const BOARD = { x: 14, y: 30, w: 332, h: 318 };
+const cardH = Math.min(92, (BOARD.h - 22) / Math.max(1, links.length) - 10);
+const cards = links.map((_: unknown, i: number) => {
+  const x = BOARD.x + 14 + (i % 2 ? 16 : 0);
+  const y = BOARD.y + 16 + i * (cardH + 10);
+  return { x, y, w: BOARD.w - 44, h: cardH, rot: [-1.6, 1.2, -0.8, 1.7][i % 4], pin: [x + (BOARD.w - 44) / 2, y + 7] };
+});
+const pin = ([a, b]: number[]) => `<circle cx="${a}" cy="${b}" r="3.2" class="k"/><circle cx="${a - 1}" cy="${b - 1}" r="0.9" class="kp"/>`;
+const back = `
+<g ${ink}>
+  <rect x="${BOARD.x - 6}" y="${BOARD.y - 6}" width="${BOARD.w + 12}" height="${BOARD.h + 12}" rx="2" class="pf"/>
+  <rect x="${BOARD.x}" y="${BOARD.y}" width="${BOARD.w}" height="${BOARD.h}" style="fill:url(#tone)"/>
+  <rect x="${BOARD.x}" y="${BOARD.y}" width="${BOARD.w}" height="${BOARD.h}"/>
+</g>
+<g class="ink"><polyline points="${cards.map((c: any) => `${c.x + 8},${c.y + c.h / 2}`).join(" ")}" style="stroke-width:1.3"/></g>
+<g ${ink}>${cards.map((c: any) => `<g class="b-card" transform="rotate(${c.rot} ${c.x + c.w / 2} ${c.y + c.h / 2})"><rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" class="pf"/>${pin(c.pin)}</g>`).join("")}</g>
+<g transform="translate(-20 232)">
+  <g ${ink}>${Rv.you}</g>
+  <g class="ink"><path d="${Rv.farInk}" class="ki"/></g>
+  <g ${ink}>${Rv.monitor}</g>
+</g>
+<text x="16" y="606" class="note on-ink">tap a card to open it, anywhere else to go back</text>`;
+
 const spots = JSON.stringify({
   mug: [HOME.x + 256.5 * HOME.s, HOME.y + 205 * HOME.s],
   cup: CUP.at,
@@ -100,6 +128,7 @@ const scene = `
   <g ${ink}>${sit.figure}${sit.chair}</g>
 </g>
 <g id="p-over" data-at='${spots}'>${over}</g>
+<g id="p-back">${back}</g>
 <g id="p-mat">
   <path class="mat" fill-rule="evenodd" d="M${-FAR},${-FAR} H${PW + FAR} V${PH + FAR} H${-FAR} Z M0,${PANEL.y} V${PANEL.y + PANEL.h} H${PW} V${PANEL.y} Z"/>
   <path class="edge" d="M${-FAR},${PANEL.y} H${PW + FAR} M${-FAR},${PANEL.y + PANEL.h} H${PW + FAR}"/>
@@ -127,6 +156,14 @@ const scene = `
       <blockquote><p class="q-line" data-text={quote.quote}></p></blockquote>
       <figcaption class="q-line q-by" data-text={`— ${(quote.author || "Anonymous").trim()}`}></figcaption>
     </figure>
+    <nav class="m-board" aria-label="Links">
+      {links.map((link: any, i: number) => (
+        <a class="m-card" href={link.url} target="_blank" rel="noopener noreferrer" style={`left:${(cards[i].x / PW) * 100}%;top:${(cards[i].y / PH) * 100}%;width:${(cards[i].w / PW) * 100}%;height:${(cards[i].h / PH) * 100}%;rotate:${cards[i].rot}deg`}>
+          <span class="t">{link.title}</span>
+          {link.note && <span class="n">{link.note}</span>}
+        </a>
+      ))}
+    </nav>
     <div class="blot" aria-hidden="true"></div>
   </div>
 </Layout>
@@ -308,6 +345,39 @@ const scene = `
     scene = "";
     busy = false;
   }
+  // ---- Links: the page turns over ----
+  const sheet = root.querySelector<SVGSVGElement>("svg")!;
+  const board = root.querySelector<HTMLElement>(".m-board")!;
+  async function turn(to: "" | "board") {
+    if (state !== "home" || busy || (to ? scene !== "" : scene !== "board")) return;
+    busy = true;
+    if (to) {
+      root.dataset.menu = "off";
+      await wait(200);
+    }
+    const f = fit();
+    // the overlay with the card links sits exactly on the picture
+    Object.assign(board.style, { left: `${f.cx - 180 * f.k}px`, top: `${f.cy - 320 * f.k}px`, width: `${360 * f.k}px`, height: `${640 * f.k}px`, fontSize: `${f.k}px` });
+    const half = (from: number, toDeg: number, easing: string) =>
+      Promise.all([sheet, board].map((el) => el.animate([{ transform: `perspective(1400px) rotateY(${from}deg)` }, { transform: `perspective(1400px) rotateY(${toDeg}deg)` }], { duration: 300, easing, fill: "forwards" }).finished));
+    const first = await half(0, to ? -90 : 90, "cubic-bezier(0.5, 0, 1, 0.6)");
+    if (to) root.dataset.scene = "board";
+    else delete root.dataset.scene;
+    const second = await half(to ? 90 : -90, 0, "cubic-bezier(0, 0.4, 0.5, 1)");
+    [...first, ...second].forEach((a) => a.cancel());
+    scene = to;
+    if (!to) delete root.dataset.menu;
+    busy = false;
+  }
+  const linksLink = [...root.querySelectorAll<SVGAElement>(".m-item")].find((a) => (a.getAttribute("href") ?? "").replace(/\/$/, "") === "/links");
+  linksLink?.addEventListener("click", (e) => {
+    if (less.matches || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    turn("board");
+  });
+  board.addEventListener("click", (e) => e.stopPropagation()); // a card opens its link; it does not go back
+
   const quoteLink = [...root.querySelectorAll<SVGAElement>(".m-item")].find((a) => (a.getAttribute("href") ?? "").replace(/\/$/, "") === "/qotd");
   quoteLink?.addEventListener("click", (e) => {
     if (less.matches || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; // just follow the link
@@ -321,6 +391,7 @@ const scene = `
 
   root.addEventListener("click", () => {
     if (scene === "quote") return void (written ? closeQuote() : (hurry = true));
+    if (scene === "board") return void turn("");
     if (state === "bridge") typed ? jump() : (rush = true);
   });
   // with less motion asked for, or without this script, the page is just the room and the menu
@@ -357,6 +428,7 @@ const scene = `
   .mob .name { font: 600 13px var(--font-label); letter-spacing: 0.16em; fill: var(--ink); text-anchor: middle; }
   .mob .line { font: 25px var(--font-display); fill: var(--paper); }
   .mob .note { font: italic 12px var(--font-body); fill: var(--muted); text-anchor: end; }
+  .mob .note.on-ink { fill: var(--paper); opacity: 0.75; text-anchor: start; }
 
   /* the camera */
   #p-cam { transform: var(--cam-home); }
@@ -402,7 +474,18 @@ const scene = `
   /* QOTD: the desk from above */
   #p-over { visibility: hidden; }
   .mob[data-scene="quote"] #p-over { visibility: visible; }
-  .mob[data-scene="quote"] :is(#p-cam, #p-menu) { visibility: hidden; }
+  .mob[data-scene] :is(#p-cam, #p-menu) { visibility: hidden; }
+
+  /* Links: the back of the page */
+  #p-back { visibility: hidden; }
+  .mob[data-scene="board"] #p-back { visibility: visible; }
+  .mob[data-scene="board"] { cursor: pointer; }
+  .m-board { position: absolute; visibility: hidden; pointer-events: none; }
+  .mob[data-scene="board"] .m-board { visibility: visible; }
+  .m-card { position: absolute; box-sizing: border-box; padding: 17em 14em 0 16em; display: flex; flex-direction: column; gap: 4em; color: var(--ink); text-decoration: none; overflow: hidden; pointer-events: auto; }
+  .m-card .t { font: 15.5em / 1.18 var(--font-body); }
+  .m-card .n { font: italic 11em / 1.22 var(--font-body); color: var(--muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+  .m-card:is(:active, :focus-visible) .t { text-decoration: underline; text-underline-offset: 0.18em; }
   .mob[data-scene="quote"] { cursor: pointer; }
   .mob .fine * { vector-effect: non-scaling-stroke; }
   .mob .steam > g > g { animation: p-steam 2.6s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 50%; }
