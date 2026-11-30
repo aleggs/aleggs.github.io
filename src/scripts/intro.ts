@@ -515,6 +515,7 @@ export function startIntro(root: HTMLElement) {
   const EYE_FAR = 1.81;
   const EYE_UP = 0.355;
   const GONE = 5.2; // this many picture heights up the plane, a word has faded out
+  const END = 2.4; // About closes once the last line is this far up: small and fading, not a long empty wait
   const ink = root.querySelector<HTMLCanvasElement>(".about-ink")!;
   const videoOpen = () => !!about.querySelector("dialog[open]");
   type Word = { el: HTMLElement; u: number; y: number; off: boolean };
@@ -628,7 +629,7 @@ export function startIntro(root: HTMLElement) {
       if (!held) run += (Math.min(now - last, 60) / 1000) * SPEED;
       last = now;
       draw(run * size.h);
-      if (run * size.h > size.tall + GONE * size.h) return void closeAbout();
+      if (run * size.h > size.tall + END * size.h) return void closeAbout();
       requestAnimationFrame(tick);
     };
     draw(run * size.h);
@@ -728,7 +729,7 @@ export function startIntro(root: HTMLElement) {
   const spots = JSON.parse($("#a-fx").dataset.at ?? "{}") as {
     drop: number; packHit: number[]; packFall: number[]; packLand: number[]; faller: number[]; land: number[]; eye: number;
     mug: number[];
-    over: { mug: number[]; coffee: number; book: { cx: number; cy: number; w: number; h: number; tilt: number }; shoulder: number[]; upper: number; fore: number; grip: number[]; rest: number[] };
+    over: { mug: number[]; coffee: number; book: { cx: number; cy: number; w: number; h: number; tilt: number }; shoulder: number[]; upper: number; fore: number; sleeve: number; grip: number[]; rest: number[] };
     board: { x: number; y: number; w: number; h: number };
   };
   const world = $("#a-world");
@@ -970,6 +971,7 @@ export function startIntro(root: HTMLElement) {
   };
   const sleeves = [$<SVGPathElement>("#q-sleeve-edge"), $<SVGPathElement>("#q-sleeve")];
   const hand = $("#q-hand");
+  const armRoom = $("#q-room");
   let writing = 0; // goes up each time the writing starts or is stopped
   let written = false;
   let hurry = false;
@@ -1005,6 +1007,15 @@ export function startIntro(root: HTMLElement) {
     const path = `M${S[0]},${S[1]} L${E[0].toFixed(1)},${E[1].toFixed(1)} L${W[0].toFixed(1)},${W[1].toFixed(1)}`;
     for (const el of sleeves) el.setAttribute("d", path);
     hand.setAttribute("transform", `translate(${tip[0].toFixed(1)} ${tip[1].toFixed(1)})`);
+    // The ink filter only draws inside the box round the arm's middle line, which would cut the thick sleeve.
+    // An unseen box round the whole arm gives it room.
+    const xs = [S[0], E[0], W[0], tip[0]];
+    const ys = [S[1], E[1], W[1], tip[1]];
+    const m = o.sleeve;
+    armRoom.setAttribute("x", (Math.min(...xs) - m).toFixed(1));
+    armRoom.setAttribute("y", (Math.min(...ys) - m).toFixed(1));
+    armRoom.setAttribute("width", (Math.max(...xs) - Math.min(...xs) + 2 * m).toFixed(1));
+    armRoom.setAttribute("height", (Math.max(...ys) - Math.min(...ys) + 2 * m).toFixed(1));
   }
 
   /** Lay the quote on the notebook page, at a size that fits, with nothing written yet. */

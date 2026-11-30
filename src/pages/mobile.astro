@@ -61,8 +61,8 @@ const over = `
   <rect x="${PAD.x}" y="${PAD.y}" width="${PAD.w}" height="${PAD.h}" class="pf"/>${rings}
 </g></g>
 <text x="${PAD.x}" y="${PAD.y - 34}" class="note" style="text-anchor:start">tap to go back</text>
-<g ${ink} id="p-arm"><path id="p-sleeve-edge" class="pl" stroke-width="${(OVER.sleeve + 5) * YOU}"/><path id="p-sleeve" stroke-width="${OVER.sleeve * YOU}"/><g id="p-hand" class="fine"><g transform="scale(${YOU})">${O.hand}</g></g></g>
-<g ${ink} class="fine"><g transform="translate(${180 - 320 * YOU} ${562 - 268 * YOU}) scale(${YOU})">${O.you}${O.head}</g></g>`;
+<g ${ink} id="p-arm"><path id="p-sleeve-edge" class="pl" stroke-width="${(OVER.sleeve + 5) * YOU}"/><path id="p-sleeve" stroke-width="${OVER.sleeve * YOU}"/><g id="p-hand" class="fine"><g transform="scale(${YOU})">${O.hand}</g></g><rect id="p-room" style="fill:none;stroke:none"/></g>
+<g ${ink} class="fine"><g transform="translate(${180 - 320 * YOU} ${562 - 254 * YOU}) scale(${YOU})">${O.you}${O.head}</g></g>`;
 // Links on a phone: the page turns over. The back is the room from the other side: the corkboard fills the wall,
 // the cards are stacked so each is wide enough to read, and you look at us over the black back of the monitor.
 const links = (await getCollection("links")).map((e) => e.data);
@@ -215,6 +215,7 @@ const scene = `
   const box = root.querySelector<HTMLElement>(".m-quote")!;
   const sleeves = [root.querySelector("#p-sleeve-edge")!, root.querySelector("#p-sleeve")!];
   const hand = root.querySelector("#p-hand")!;
+  const room = root.querySelector("#p-room")!;
   const lines = [...box.querySelectorAll<HTMLElement>(".q-line")].map((el) => {
     const on = document.createElement("span");
     const off = document.createElement("span");
@@ -265,6 +266,8 @@ const scene = `
     const d = `M${w[0].toFixed(1)},${w[1].toFixed(1)} L${(w[0] + 150).toFixed(1)},${(w[1] + 520).toFixed(1)}`;
     for (const el of sleeves) el.setAttribute("d", d);
     hand.setAttribute("transform", `translate(${tip[0].toFixed(1)} ${tip[1].toFixed(1)})`);
+    // room for the ink filter, which would otherwise cut the thick sleeve at the box round its middle line
+    for (const [k, v] of Object.entries({ x: tip[0] - 100, y: tip[1] - 100, width: 450, height: 850 })) room.setAttribute(k, v.toFixed(1));
   }
   function lay(shown = 0) {
     const f = fit();

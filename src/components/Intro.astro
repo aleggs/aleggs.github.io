@@ -91,7 +91,7 @@ const wallD = `
 <g class="ink steam">${O.steam.map((d: string) => `<g>${d}</g>`).join("")}</g>
 <g ${ink}>${O.book}</g>
 <g ${ink}>${O.you}${O.armL}</g>
-<g ${ink} id="q-arm">${armPath}<g id="q-hand">${O.hand}</g></g>
+<g ${ink} id="q-arm">${armPath}<g id="q-hand">${O.hand}</g><rect id="q-room" style="fill:none;stroke:none"/></g>
 <g ${ink}>${O.head}</g>`;
 
 // Links: the room from the other side, on the back of the sheet. Each link is a card on the corkboard.
@@ -331,6 +331,8 @@ const scene = `
   .intro[data-state="home"]:not([data-adv]) #i-mat { opacity: 0; transition-duration: 0.45s; }
   /* It is unseen at home, but it is very large, and turning it with the room for About costs frames. */
   .intro:is([data-about], [data-links], [data-qotd]) #i-mat { display: none; }
+  /* with the menu up the mat goes at once: fading, it showed as grey bands over the black panel */
+  .intro[data-state="home"][data-menu]:not([data-adv]) #i-mat { transition-duration: 0s; }
 
   /* Camera. Until the pull back it is zoomed all the way into the monitor, so the bridge fills the frame. */
   .intro:not([data-state="home"]) #i-cam { transform: scale(var(--zoom)) translate(var(--sx), var(--sy)); }
@@ -479,7 +481,7 @@ const scene = `
   .intro[data-about="crawl"] .about-text li { margin-bottom: 0.5em; }
   .intro[data-about="crawl"] .w-dot { display: inline-block; }
   .intro[data-about="crawl"] .about-text a { text-decoration: none; }
-  .intro[data-about="crawl"] .about-back { color: var(--muted); opacity: 1; }
+  .intro[data-about="crawl"] .about-back { color: var(--muted); opacity: 1; font-size: calc(11 * var(--u, 2px)); }
 
   /* QOTD and Links: two more views of the same room, each on its own drawing. */
   .intro :is(.wall-c, .wall-d) { visibility: hidden; }
@@ -498,11 +500,13 @@ const scene = `
     40% { opacity: 1; }
     100% { opacity: 0; transform: translateY(-5px) scaleY(1.15); }
   }
-  .side-back { position: absolute; right: 3.5%; bottom: 4.5%; font: italic 12px var(--font-body); color: var(--muted); text-decoration: none; visibility: hidden; }
+  .side-back { position: absolute; right: 3.5%; bottom: 4.5%; font: italic calc(11 * var(--u, 2px)) var(--font-body); color: var(--muted); text-decoration: none; visibility: hidden; }
+  /* on the board it sits on the bare wall, top left */
+  .intro[data-links="board"] .side-back { right: auto; bottom: auto; left: calc(50% - 300 * var(--u, 2px)); top: calc(50% - 160 * var(--u, 2px)); }
   .intro:is([data-qotd], [data-links="board"]) { cursor: pointer; }
   .intro:is([data-qotd], [data-links="board"]) .side-back { visibility: visible; }
-  /* over the desk it sits on the bare wood under the phone, clear of the writing arm. --u is one drawing unit. */
-  .intro[data-qotd] .side-back { bottom: auto; right: calc(50% - 310 * var(--u, 2px)); top: calc(50% + 22 * var(--u, 2px)); white-space: nowrap; }
+  /* over the desk it sits on the bare wood between the lamp and the mug, clear of both arms. --u is one drawing unit. */
+  .intro[data-qotd] .side-back { right: auto; bottom: auto; left: calc(50% - 306 * var(--u, 2px)); top: calc(50% - 98 * var(--u, 2px)); white-space: nowrap; }
 
   /* QOTD. Ink spreads from the mug until the picture is black (.blot), and closes on the coffee in the view from
      above. The quote is real text laid on the notebook's right-hand page; the script writes it out. */

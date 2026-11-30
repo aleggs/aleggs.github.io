@@ -351,8 +351,9 @@ export function bridgeParts(id) {
 export function lostStars() {
   const four = [[7, 14], [7, 0], [0, 9], [10, 9]];
   const zero = [[3, 0], [7, 0], [10, 4], [10, 10], [7, 14], [3, 14], [0, 10], [0, 4], [3, 0]];
-  const at = (list, x) => list.map(([a, b]) => [x + a * 3.7, 65 + b * 2.7]); // between the top of the glass and the commander's head
-  return [at(four, 212), at(zero, 301.5), at(four, 390)].map((d, n) => ({
+  // in the two panes to the right of the commander, where the arm points: clear of the window's frame and posts
+  const at = (list, x) => list.map(([a, b]) => [x + a * 2.4, 75 + b * 2.75]);
+  return [at(four, 376), at(zero, 414), at(four, 458)].map((d, n) => ({
     line: `<g stroke-width="1.5" stroke-dasharray="4.5 3.2">${pl(d)}</g>`,
     stars: (n === 1 ? d.slice(0, -1) : d).map(([a, b]) => `<g class="star" style="transform-origin:${f(a)}px ${f(b)}px">${circ(a, b, 2.3, "k")}<g stroke-width="1.2">${ln(a - 6, b, a + 6, b)}${ln(a, b - 6, a, b + 6)}</g></g>`),
   }));
@@ -466,7 +467,7 @@ export const OVER = {
   mug: [92, 150], // middle of the coffee: the ink blot closes on it
   coffee: 21, // how big the coffee is, across the middle
   book: { cx: 330, cy: 152, w: 150, h: 172, tilt: -3 }, // each page is w by h
-  shoulder: [468, 398],
+  shoulder: [468, 384],
   upper: 104, // upper arm and forearm as seen from above, in drawing units
   fore: 168,
   sleeve: 48, // how thick the arm is
@@ -505,7 +506,7 @@ export function overheadParts(o = {}) {
   // the wall behind the desk, cut through
   const far = `M${-BLEED},-212 H${640 + BLEED} M${-BLEED},-202 H${640 + BLEED}`;
   // desk top, from the wall to the edge you sit at
-  let desk = rect(-240, -198, 1120, 548, 4, "pf") + path("M24,318 h120 M486,334 h130 M556,66 h70 M-190,-150 h160 M700,210 h120 M-150,250 h90 M36,96 h44", "thin");
+  let desk = rect(-240, -198, 1120, 548, 4, "pf") + path("M24,318 h120 M486,334 h130 M556,66 h70 M-190,-150 h160 M700,210 h120 M-150,250 h90", "thin");
   // monitor: its foot, then the top edge of the panel
   desk += rect(238, -180, 164, 112, 14, "pf") + rect(120, -132, 400, 17, 6, "k");
   // keyboard: black keys in rows, the space bar in the last one
@@ -548,18 +549,19 @@ export function overheadParts(o = {}) {
 
   // you, from above: chair back, shoulders, then the head on top. Both arms start at the shoulders.
   const hx = 320;
-  const hy = 352;
-  let you = rect(226, 452, 188, 36, 15, "pf");
+  const hy = 338; // the head leans in over the bottom of the notebook
+  let you = rect(226, 438, 188, 36, 15, "pf");
   you += `<ellipse cx="${hx}" cy="${hy + 50}" rx="180" ry="56" class="ki"/>` + path(`M${hx - 46},${hy + 12} q46,34 92,0`, "pl thin");
   // the arm that steadies the notebook
-  const armL = haloed([ribbon(bend([172, 398], [72, 338], [190, 262]), bendR(27, 24.5, 21.5), 6)], 2.1) + outlined([ribbon([[190, 262], [206, 226]], [18, 15], 5)], 2.1);
-  // head: nose, glasses, ears, hair
-  let head = circ(hx, hy - 84, 9, "pf");
-  head += `<g stroke-width="6.5">${path(`M${hx - 53},${hy - 72} Q${hx},${hy - 83} ${hx + 53},${hy - 72}`)}</g>` + ln(hx - 53, hy - 72, hx - 61, hy) + ln(hx + 53, hy - 72, hx + 61, hy);
-  head += circ(hx - 62, hy + 6, 12, "pf") + circ(hx + 62, hy + 6, 12, "pf");
+  const armL = haloed([ribbon(bend([172, 384], [72, 332], [190, 262]), bendR(27, 24.5, 21.5), 6)], 2.1) + outlined([ribbon([[190, 262], [206, 226]], [18, 15], 5)], 2.1);
+  // head: the tip of the nose, the glasses as a thin line with their arms, ears, then the hair over it all.
+  // Kept plain: a smooth front to the hair with one tuft, so it reads as a head and not a crown.
+  let head = path(`M${hx - 8},${hy - 66} Q${hx},${hy - 84} ${hx + 8},${hy - 66}`, "pf");
+  head += path(`M${hx - 50},${hy - 60} Q${hx},${hy - 76} ${hx + 50},${hy - 60}`) + ln(hx - 50, hy - 60, hx - 60, hy - 4) + ln(hx + 50, hy - 60, hx + 60, hy - 4);
+  head += circ(hx - 62, hy + 6, 11, "pf") + circ(hx + 62, hy + 6, 11, "pf");
   head += path(
-    `M${hx - 63},${hy + 8} C${hx - 70},${hy - 29} ${hx - 51},${hy - 55} ${hx - 31},${hy - 59} L${hx - 37},${hy - 73} L${hx - 18},${hy - 63} L${hx - 8},${hy - 78} L${hx + 6},${hy - 63} L${hx + 20},${hy - 75} L${hx + 29},${hy - 61} ` +
-      `C${hx + 51},${hy - 55} ${hx + 70},${hy - 29} ${hx + 63},${hy + 8} C${hx + 61},${hy + 41} ${hx + 33},${hy + 64} ${hx},${hy + 64} C${hx - 33},${hy + 64} ${hx - 61},${hy + 41} ${hx - 63},${hy + 8} Z`,
+    `M${hx - 63},${hy + 8} C${hx - 69},${hy - 30} ${hx - 44},${hy - 58} ${hx - 14},${hy - 62} L${hx - 4},${hy - 74} L${hx + 6},${hy - 63} ` +
+      `C${hx + 40},${hy - 60} ${hx + 69},${hy - 32} ${hx + 63},${hy + 8} C${hx + 61},${hy + 41} ${hx + 33},${hy + 64} ${hx},${hy + 64} C${hx - 33},${hy + 64} ${hx - 61},${hy + 41} ${hx - 63},${hy + 8} Z`,
     "ki",
   );
   head += path(`M${hx - 8},${hy + 4} q10,-14 22,-2 q-4,14 -16,12 M${hx - 39},${hy - 25} q14,-18 39,-18 M${hx + 25},${hy - 37} q14,6 18,20 M${hx - 44},${hy + 4} q-2,18 12,32 M${hx + 46},${hy + 2} q2,18 -10,32`, "pl thin");
