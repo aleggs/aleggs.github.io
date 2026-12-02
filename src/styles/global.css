@@ -9,6 +9,7 @@
   --font-display: "Hoefler Text", "Baskerville", Georgia, serif;
   --font-body: Georgia, "Times New Roman", serif;
   --font-label: "Helvetica Neue", Arial, sans-serif;
+  --font-size-paragraph: 16px;
   --leading-body: 1.45;
   --content-width: var(--reading-width);
   --page-gutter: clamp(1.25rem, 4vw, 3rem);
@@ -16,7 +17,7 @@
   --reading-width: 38.75rem;
 }
 html { background: var(--paper); color: var(--ink); font-family: var(--font-body); line-height: var(--leading-body); }
-body { margin: 0; }
+body { margin: 0; font-size: var(--font-size-paragraph); }
 main { width: min(var(--main-width, var(--content-width)), calc(100% - 2 * var(--page-gutter))); margin: 0 auto; padding-bottom: clamp(64px, 8vw, 96px); overflow-wrap: anywhere; }
 a { color: inherit; }
 a, button { -webkit-tap-highlight-color: transparent; }

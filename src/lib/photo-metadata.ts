@@ -4,7 +4,9 @@ import exifr from "exifr";
 type Tags = Record<string, unknown>;
 
 export interface PhotoMetadata {
-  location?: string;
+  captureKey?: string;
+  deviceModel?: string;
+  lens?: string;
   aperture?: string;
   focalLength?: string;
   year?: string;
@@ -20,30 +22,36 @@ function text(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
 
+function formatLens(tags: Tags, deviceModel?: string): string | undefined {
+  if (deviceModel?.startsWith("iPhone")) return undefined;
+  const recordedLens = text(tags.LensModel) ?? text(tags.Lens);
+  if (!recordedLens) return undefined;
+
+  const sigmaLens = recordedLens.match(/^(\d+-\d+mm) F\d+(?:\.\d+)? DC DN \| Contemporary \d{3}$/);
+  if (sigmaLens) return `Sigma ${sigmaLens[1].replace("-", "–")}`;
+  return recordedLens;
+}
+
 export function formatPhotoMetadata(tags: Tags = {}): PhotoMetadata {
+  const recordedModel = text(tags.Model);
+  const deviceModel = recordedModel === "ILCE-6700" ? "a6700" : recordedModel;
+  const lens = formatLens(tags, recordedModel);
   const aperture = positiveNumber(tags.FNumber);
   const equivalentFocalLength = positiveNumber(tags.FocalLengthIn35mmFormat);
   const physicalFocalLength = positiveNumber(tags.FocalLength);
   // Read the capture year literally: EXIF dates often have no time zone.
   const captureDate = text(tags.DateTimeOriginal) ?? text(tags.CreateDate);
+  const captureKey = captureDate?.match(/^(\d{4})[:-](\d{2})[:-](\d{2})[ T](\d{2}):(\d{2}):(\d{2})/)?.slice(1).join("");
   const year = captureDate?.match(/^(\d{4})[:-]/)?.[1];
-  const place = [text(tags.City), text(tags.State), text(tags.Country)]
-    .filter(Boolean).join(", ");
-  const lat = tags.latitude;
-  const lon = tags.longitude;
-  const hasGps = typeof lat === "number" && Number.isFinite(lat) && Math.abs(lat) <= 90
-    && typeof lon === "number" && Number.isFinite(lon) && Math.abs(lon) <= 180;
-  const location = place || (hasGps
-    ? `${Math.abs(lat).toFixed(2)}° ${lat < 0 ? "S" : "N"}, ${Math.abs(lon).toFixed(2)}° ${lon < 0 ? "W" : "E"}`
-    : undefined);
-
   return {
-    location,
+    captureKey,
+    deviceModel,
+    lens,
     aperture: aperture ? `f/${Number(aperture.toFixed(1))}` : undefined,
     focalLength: equivalentFocalLength
-      ? `${Number(equivalentFocalLength.toFixed(1))} mm`
+      ? `${Number(equivalentFocalLength.toFixed(1))}mm`
       : physicalFocalLength
-        ? `${Number(physicalFocalLength.toFixed(1))} mm actual`
+        ? `${Number(physicalFocalLength.toFixed(1))}mm actual`
         : undefined,
     year,
   };
@@ -54,7 +62,7 @@ export async function readPhotoMetadata(filePath: string): Promise<PhotoMetadata
     // Parse source photos during the build, before image optimization strips EXIF.
     const tags = await exifr.parse(await readFile(filePath), {
       tiff: true,
-      iptc: true,
+      exif: true,
       xmp: true,
       reviveValues: false,
     });

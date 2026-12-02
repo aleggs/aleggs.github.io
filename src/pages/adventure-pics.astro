@@ -5,7 +5,7 @@ import type { ImageMetadata } from "astro";
 import { resolve } from "node:path";
 import { readPhotoMetadata } from "../lib/photo-metadata";
 const files = import.meta.glob<{ default: ImageMetadata }>("/src/assets/adventure-pics/*.{jpeg,jpg,png,gif,webp}", { eager: true });
-// Descriptions remain attached to their source files when the gallery is shuffled.
+// Descriptions remain attached to their source files when the gallery is sorted.
 const sequence = [
   ["DSC00515.jpeg", "Mountain silhouettes reflected in a rocky lake at dusk"],
   ["DSC00700.jpeg", "Trees and mountains reflected in a still alpine lake"],
@@ -37,35 +37,39 @@ const descriptions = new Map(sequence);
 const photos = await Promise.all(Object.entries(files).map(async ([path, file]) => {
   const name = path.split("/").pop()!;
   const metadata = await readPhotoMetadata(resolve(path.slice(1)));
-  return { image: file.default, alt: descriptions.get(name) ?? "Adventure photograph", metadata };
+  return { name, image: file.default, alt: descriptions.get(name) ?? "Adventure photograph", metadata };
 }));
 
-// Preserve the original gallery's shuffled, mixed-size arrangement.
-for (let i = photos.length - 1; i > 0; i--) {
-  const j = Math.floor(Math.random() * (i + 1));
-  [photos[i], photos[j]] = [photos[j], photos[i]];
+photos.sort((a, b) =>
+  (b.metadata.captureKey ?? "").localeCompare(a.metadata.captureKey ?? "")
+  || a.name.localeCompare(b.name)
+);
+
+function placementsFor(columns: number) {
+  const occupied = new Set<number>();
+  let cursor = 0;
+  return photos.map(({ image }) => {
+    // Place each photo in the next open cell so visual order follows capture time.
+    while (occupied.has(cursor)) cursor++;
+    const row = Math.floor(cursor / columns);
+    const column = cursor % columns;
+    const width = image.width > image.height * 1.4
+      && column + 1 < columns && !occupied.has(cursor + 1) ? 2 : 1;
+    const height = image.height > image.width * 1.2 ? 2 : 1;
+
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        occupied.add((row + y) * columns + column + x);
+      }
+    }
+    cursor += width;
+    return { column: column + 1, row: row + 1, width, height };
+  });
 }
 
-function smartLayoutClass(image: ImageMetadata, index: number) {
-  const isVertical = image.height > image.width * 1.2;
-  const isWide = image.width > image.height * 1.4;
-  const aspectRatio = image.width / image.height;
-  const rand = (index * 13) % 17;
+const desktopPlacements = placementsFor(3);
+const mobilePlacements = placementsFor(2);
 
-  if (isVertical) {
-    return rand % 5 === 0 ? "photo-vertical" : "photo-vertical-small";
-  }
-
-  if (isWide && rand % 5 === 0) {
-    return "photo-wide";
-  }
-
-  if (aspectRatio > 0.9 && aspectRatio < 1.1 && rand % 8 === 0) {
-    return "photo-large";
-  }
-
-  return "";
-}
 ---
 <Layout title="Adventures" wideContent>
   <div class="adventures">
@@ -75,12 +79,12 @@ function smartLayoutClass(image: ImageMetadata, index: number) {
     </div>
     <div class="photo-gallery">
       {photos.map(({ image, alt, metadata }, index) => (
-        <figure class={`photo-item photo-${(index % 10) + 1} ${smartLayoutClass(image, index)}`}>
-          <a href={image.src} data-photo data-caption={alt} data-metadata={Object.values(metadata).filter(Boolean).join(" · ")} aria-label={`View photograph: ${alt}`}>
+        <figure class="photo-item" style={`--desktop-column: ${desktopPlacements[index].column}; --desktop-row: ${desktopPlacements[index].row}; --desktop-width: ${desktopPlacements[index].width}; --desktop-height: ${desktopPlacements[index].height}; --mobile-column: ${mobilePlacements[index].column}; --mobile-row: ${mobilePlacements[index].row}; --mobile-width: ${mobilePlacements[index].width}; --mobile-height: ${mobilePlacements[index].height}`}>
+          <a href={image.src} data-photo data-caption={alt} data-camera={[metadata.lens, metadata.deviceModel].filter(Boolean).join(" | ")} data-settings={[metadata.aperture, metadata.focalLength, metadata.year].filter(Boolean).join(" · ")} data-iphone={metadata.deviceModel?.startsWith("iPhone") ? "true" : undefined} aria-label={`View photograph: ${alt}`}>
             <Image src={image} width={800} quality={90} format="webp" alt={alt} loading={index < 4 ? "eager" : "lazy"} />
           </a>
           <figcaption>
-            {metadata.location && <span class="photo-location" title="Location from photo metadata; GPS coordinates rounded to two decimal places">{metadata.location}</span>}
+            {(metadata.deviceModel || metadata.lens) && <span class={`photo-camera${metadata.deviceModel?.startsWith("iPhone") ? " photo-camera--natural" : ""}`}>{[metadata.lens, metadata.deviceModel].filter(Boolean).join(" | ")}</span>}
             <span class="photo-settings">
               {metadata.aperture && <span title="Aperture">{metadata.aperture}</span>}
               {metadata.focalLength && <span title="35mm-equivalent focal length when recorded; otherwise labeled actual">{metadata.focalLength}</span>}
@@ -96,7 +100,7 @@ function smartLayoutClass(image: ImageMetadata, index: number) {
     <div class="lightbox-inner">
       <button type="button" aria-label="Close photograph">Close ×</button>
       <img id="lightbox-image" alt="" />
-      <p id="lightbox-caption"></p>
+      <p id="lightbox-caption"><span id="lightbox-camera"></span><span id="lightbox-settings"></span></p>
     </div>
   </dialog>
 </Layout>
@@ -104,40 +108,30 @@ function smartLayoutClass(image: ImageMetadata, index: number) {
   .adventures { margin: 0; }
   .gallery-header { max-width: var(--reading-width); text-align: left; margin: 0 auto 1.5rem; }
   .gallery-header p { font-size: 16px; font-style: italic; color: var(--muted); }
-  .photo-gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); grid-auto-rows: 252px; grid-auto-flow: dense; gap: 16px; padding: 16px 0 48px; }
-  .photo-item { display: grid; grid-template-rows: minmax(0, 1fr) 64px; min-width: 0; margin: 0; }
+  .photo-gallery { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 252px; gap: 16px; padding: 16px 0 48px; }
+  .photo-item { display: grid; grid-column: var(--desktop-column) / span var(--desktop-width); grid-row: var(--desktop-row) / span var(--desktop-height); grid-template-rows: minmax(0, 1fr) auto; min-width: 0; margin: 0; }
   .photo-item a { display: block; min-height: 0; overflow: hidden; border-radius: 0; cursor: zoom-in; box-shadow: 0 4px 12px rgb(0 0 0 / 15%); transition: transform 0.3s ease, box-shadow 0.3s ease; }
   .photo-item a:hover { transform: translateY(-4px); box-shadow: 0 8px 25px rgb(0 0 0 / 25%); }
   .photo-item img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 0; }
-  figcaption { padding-top: 8px; font-family: var(--font-label); font-size: 12px; line-height: 1.5; color: var(--muted); }
-  .photo-location { display: block; }
+  figcaption { min-height: 44px; padding-top: 8px; font-family: var(--font-label); font-size: 12px; line-height: 1.5; text-transform: uppercase; color: var(--muted); }
+  .photo-camera { display: block; }
+  .photo-camera--natural, #lightbox-camera.natural-case { text-transform: none; }
   .photo-settings { display: flex; flex-wrap: wrap; column-gap: 6px; }
   .photo-settings > span + span::before { content: "·"; margin-right: 6px; }
-  .photo-1 { grid-column: span 2; grid-row: span 1; }
-  .photo-7 { grid-column: span 1; grid-row: span 2; }
-  .photo-8 { grid-column: span 2; grid-row: span 2; }
-  .photo-vertical { grid-row: span 2 !important; grid-column: span 1 !important; }
-  .photo-vertical-small { grid-row: span 1 !important; grid-column: span 1 !important; }
-  .photo-wide { grid-column: span 2 !important; grid-row: span 1 !important; }
-  .photo-large { grid-column: span 2 !important; grid-row: span 2 !important; }
   @media (max-width: 768px) {
-    .photo-gallery { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); grid-auto-rows: 222px; gap: 12px; }
-    .photo-1, .photo-3, .photo-5, .photo-wide, .photo-large { grid-column: span 1 !important; }
-    .photo-large, .photo-vertical { grid-row: span 1 !important; }
+    .photo-gallery { grid-auto-rows: 222px; gap: 12px; }
   }
   @media (max-width: 635px) {
     .photo-gallery { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 8px; padding: 8px 0 32px; }
+    .photo-item { grid-column: var(--mobile-column) / span var(--mobile-width); grid-row: var(--mobile-row) / span var(--mobile-height); }
     .photo-item a:hover { transform: none; }
-    .photo-1, .photo-3, .photo-5, .photo-8, .photo-10 { grid-column: span 2 !important; }
-    .photo-2, .photo-4, .photo-6, .photo-9 { grid-column: span 1 !important; }
-    .photo-7 { grid-row: span 2 !important; grid-column: span 1 !important; }
   }
   dialog { position: fixed; inset: 0; margin: auto; width: min(1400px, calc(100% - 40px)); max-width: none; max-height: calc(100dvh - 40px); background: var(--paper); color: var(--ink); padding: 24px; border: 0; }
   dialog::backdrop { background: rgb(0 0 0 / 85%); }
   .lightbox-inner { display: flex; flex-direction: column; align-items: center; gap: 16px; }
   dialog button { align-self: flex-end; font-family: var(--font-label); font-size: 14px; padding: 8px; }
   #lightbox-image { width: auto; max-width: 100%; height: auto; max-height: calc(100dvh - 210px); object-fit: contain; }
-  #lightbox-caption { font-family: var(--font-label); font-size: 14px; line-height: 1.4; margin: 0; text-align: center; }
+  #lightbox-caption { font-family: var(--font-label); font-size: 14px; line-height: 1.4; margin: 0; text-align: center; text-transform: uppercase; }
   @media (max-width: 760px) {
     dialog { padding: 16px; }
   }
@@ -145,14 +139,17 @@ function smartLayoutClass(image: ImageMetadata, index: number) {
 <script>
   const dialog = document.querySelector<HTMLDialogElement>("#lightbox")!;
   const image = dialog.querySelector<HTMLImageElement>("#lightbox-image")!;
-  const caption = dialog.querySelector<HTMLParagraphElement>("#lightbox-caption")!;
+  const camera = dialog.querySelector<HTMLSpanElement>("#lightbox-camera")!;
+  const settings = dialog.querySelector<HTMLSpanElement>("#lightbox-settings")!;
   document.querySelectorAll<HTMLAnchorElement>("[data-photo]").forEach(link => {
     link.addEventListener("click", event => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       image.src = link.href;
       image.alt = link.dataset.caption ?? "";
-      caption.textContent = link.dataset.metadata || image.alt;
+      camera.textContent = link.dataset.camera || image.alt;
+      camera.classList.toggle("natural-case", link.dataset.iphone === "true");
+      settings.textContent = link.dataset.settings ? ` · ${link.dataset.settings}` : "";
       dialog.showModal();
       document.body.style.overflow = "hidden";
     });

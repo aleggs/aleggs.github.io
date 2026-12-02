@@ -1,0 +1,119 @@
+<style is:global>
+  html.block-selection-active::selection,
+  html.block-selection-active *::selection {
+    background-color: transparent;
+    color: inherit;
+  }
+
+  .block-selection-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483646;
+    pointer-events: none;
+    user-select: none;
+    mix-blend-mode: multiply;
+  }
+
+  .block-selection-overlay > span {
+    position: absolute;
+    background: #e8e8e2;
+  }
+
+  .block-selection-overlay[hidden] { display: none; }
+</style>
+
+<script>
+  const main = document.getElementById("main-content");
+
+  if (main) {
+    const overlay = document.createElement("div");
+    overlay.className = "block-selection-overlay";
+    overlay.setAttribute("aria-hidden", "true");
+    const pieces = Array.from({ length: 3 }, () => document.createElement("span"));
+    overlay.append(...pieces);
+    document.body.append(overlay);
+
+    let frame = 0;
+
+    const hide = () => {
+      document.documentElement.classList.remove("block-selection-active");
+      overlay.hidden = true;
+    };
+
+    const caretRect = (node: Node, offset: number) => {
+      const caret = document.createRange();
+      caret.setStart(node, offset);
+      caret.collapse(true);
+      return caret.getClientRects()[0] ?? null;
+    };
+
+    const textColumn = (range: Range) => {
+      let element = range.commonAncestorContainer;
+      if (element.nodeType !== Node.ELEMENT_NODE) element = element.parentNode!;
+
+      while (element !== main && element instanceof Element) {
+        const display = getComputedStyle(element).display;
+        if (display !== "inline" && display !== "inline-flex" && display !== "contents") break;
+        element = element.parentElement!;
+      }
+
+      return (element instanceof Element ? element : main).getBoundingClientRect();
+    };
+
+    const paint = (piece: HTMLSpanElement, left: number, top: number, right: number, bottom: number) => {
+      piece.style.left = `${left}px`;
+      piece.style.top = `${top}px`;
+      piece.style.width = `${Math.max(0, right - left)}px`;
+      piece.style.height = `${Math.max(0, bottom - top)}px`;
+    };
+
+    const update = () => {
+      frame = 0;
+      const selection = window.getSelection();
+      if (!selection || selection.isCollapsed || selection.rangeCount === 0 || !selection.toString().trim()) return hide();
+
+      const range = selection.getRangeAt(0);
+      if (!main.contains(range.startContainer) || !main.contains(range.endContainer)) return hide();
+
+      const selectedRects = Array.from(range.getClientRects()).filter((rect) => rect.width > 0 && rect.height > 0);
+      const first = selectedRects[0];
+      const last = selectedRects.at(-1);
+      const start = caretRect(range.startContainer, range.startOffset) ?? first;
+      const end = caretRect(range.endContainer, range.endOffset) ?? (last && {
+        left: last.right,
+        top: last.top,
+        bottom: last.bottom,
+      });
+      if (!start || !end || end.top < start.top - 2) return hide();
+
+      const column = textColumn(range);
+      if (column.width <= 0) return hide();
+      const left = column.left;
+      const right = column.right;
+      const startX = Math.max(left, Math.min(right, start.left));
+      const endX = Math.max(left, Math.min(right, end.left));
+
+      if (Math.abs(start.top - end.top) < 2) {
+        paint(pieces[0], startX, start.top, endX, Math.max(start.bottom, end.bottom));
+        paint(pieces[1], 0, 0, 0, 0);
+        paint(pieces[2], 0, 0, 0, 0);
+      } else {
+        paint(pieces[0], startX, start.top, right, start.bottom);
+        paint(pieces[1], left, start.bottom, right, end.top);
+        paint(pieces[2], left, end.top, endX, end.bottom);
+      }
+
+      overlay.hidden = false;
+      document.documentElement.classList.add("block-selection-active");
+    };
+
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+
+    document.addEventListener("selectionchange", schedule);
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    hide();
+  }
+</script>
