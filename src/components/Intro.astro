@@ -3,7 +3,7 @@
 // pulls back out of a monitor into the room. The drawing is built here at build time from the
 // same functions that draw the storyboard sheet. src/scripts/intro.ts runs the sequence.
 // It also holds the pieces for the Adventures link: a backpack through the window, the fall, the trail.
-import { bridgeParts, room, seatedBackParts, adventureParts, aboutWall, overheadParts, reverseParts, ABOUT, OVER, REV, CUT, SCREEN, W, H } from "../intro/storyboard.mjs";
+import { deskFront, bridgeParts, room, seatedBackParts, adventureParts, aboutWall, overheadParts, reverseParts, ABOUT, OVER, REV, CUT, SCREEN, W, H } from "../intro/storyboard.mjs";
 import { getCollection } from "astro:content";
 import quotes from "../data/qotd.json";
 import { portrait, EXPR } from "../intro/portrait.mjs";
@@ -86,13 +86,24 @@ const quote = quotes[new Date(Date.now()).getDay() % quotes.length];
 const O = overheadParts({ id: "q" });
 const armPath = `<path id="q-sleeve-edge" class="pl" stroke-width="${OVER.sleeve + 5}"/><path id="q-sleeve" stroke-width="${OVER.sleeve}"/>`;
 const wallD = `
-<g class="ink"><path d="${O.far}"/></g>
+<g class="ink q-far"><path d="${O.far}"/></g>
 <g ${ink}>${O.desk}${O.mug}</g>
 <g class="ink steam">${O.steam.map((d: string) => `<g>${d}</g>`).join("")}</g>
 <g ${ink}>${O.book}</g>
+<g id="q-you">
 <g ${ink}>${O.you}${O.armL}</g>
 <g ${ink} id="q-arm">${armPath}<g id="q-hand">${O.hand}</g><rect id="q-room" style="fill:none;stroke:none"/></g>
-<g ${ink}>${O.head}</g>`;
+<g ${ink}>${O.head}</g>
+</g>`;
+
+// The camera move into QOTD. The view from above is laid flat on the room's desk as a real surface, and the camera
+// cranes over it. The camera starts level with the desk top, so the top starts edge on, as the room drawing has it.
+// `lens`: how far the camera starts from the desk wall. `hinge`: the middle of the line where the room's desk meets
+// the wall. `wall`: that same line in the view from above. `size`: the view from above shrunk to the room's desk.
+// `front` and `you`: how far in front of the wall the front of the desk and the seated figure stand, as cutouts.
+const CRANE = { lens: ABOUT.eye, hinge: [345 + PAN, 214], wall: -202, size: 314 / 1120, front: 156, you: 190 };
+const wallFront = `<g ${ink} transform="translate(${PAN} 0)">${deskFront()}</g>`;
+const wallMe = `<g ${ink} transform="translate(${PAN} 0)">${sit.figure.replace(/(id="|url\(#)([^")]+)/g, "$1$2-b")}${sit.chair}</g>`;
 
 // Links: the room from the other side, on the back of the sheet. Each link is a card on the corkboard.
 const links = (await getCollection("links")).map((e) => e.data);
@@ -112,7 +123,7 @@ const wallC = `
 
 const spots = JSON.stringify({
   drop: DROP, packHit: A.packHit, packFall: A.packFall, packLand: A.packLand, faller: A.fallerAt, land: A.landAt, eye: ABOUT.eye,
-  mug: [256.5 + PAN, 205], over: OVER, board: REV.board,
+  over: OVER, board: REV.board, crane: CRANE,
 });
 
 const scene = `
@@ -127,7 +138,8 @@ const scene = `
 <g id="a-world" role="img" aria-label="A starship bridge. The commander orders a jump to hyperspace. The view pulls back to show it playing on a monitor at a desk.">
 <g id="i-cam">
   <g class="ink"><path d="M${-FAR},262 H1 M${W - 1},262 H${cornerA} M${cornerA},${-FAR} V262"/></g>
-  <g class="ink" filter="url(#wobble)">${room({ id: "ir", screen: false })}</g>
+  <g ${ink} id="i-desk">${deskFront()}</g>
+  <g class="ink" filter="url(#wobble)">${room({ id: "ir", screen: false, front: false })}</g>
   <g ${ink} id="a-window">${A.window}</g>
   <g clip-path="url(#ir-scr)">
     <g transform="translate(${SCREEN.x} ${SCREEN.y}) scale(${SCREEN.w / W})">
@@ -225,15 +237,25 @@ const scene = `
       <svg class="wall-c" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
         <Fragment set:html={wallC} />
       </svg>
-      <svg class="wall-d" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
-        <Fragment set:html={wallD} />
+      <!-- QOTD: the desk from above, with the quote on the notebook. During the camera move it lies flat on the room's desk. -->
+      <div class="desk">
+        <svg class="wall-d" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+          <Fragment set:html={wallD} />
+        </svg>
+        <figure class="quote" aria-label="Quote of the day">
+          <blockquote><p class="q-line" data-text={quote.quote}></p></blockquote>
+          <figcaption class="q-line q-by" data-text={`— ${(quote.author || "Anonymous").trim()}`}></figcaption>
+        </figure>
+      </div>
+      <!-- The front of the desk and the seated figure once more: cutouts that stand in front of the wall during that move. -->
+      <svg class="wall-front" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+        <Fragment set:html={wallFront} />
+      </svg>
+      <svg class="wall-me" viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
+        <Fragment set:html={wallMe} />
       </svg>
     </div>
   </div>
-  <figure class="quote" aria-label="Quote of the day">
-    <blockquote><p class="q-line" data-text={quote.quote}></p></blockquote>
-    <figcaption class="q-line q-by" data-text={`— ${(quote.author || "Anonymous").trim()}`}></figcaption>
-  </figure>
   <nav class="board" aria-label="Links">
     {
       links.map((link, i) => {
@@ -254,7 +276,6 @@ const scene = `
       })
     }
   </nav>
-  <div class="blot" aria-hidden="true"></div>
   <a class="side-back" href="#">click anywhere to go back</a>
   <div class="about" id="about" role="region" aria-label="About">
     <div class="about-screen">
@@ -504,14 +525,25 @@ const scene = `
   /* on the board it sits on the bare wall, top left */
   .intro[data-links="board"] .side-back { right: auto; bottom: auto; left: calc(50% - 300 * var(--u, 2px)); top: calc(50% - 160 * var(--u, 2px)); }
   .intro:is([data-qotd], [data-links="board"]) { cursor: pointer; }
-  .intro:is([data-qotd], [data-links="board"]) .side-back { visibility: visible; }
+  .intro:is([data-qotd="desk"], [data-links="board"]) .side-back { visibility: visible; }
   /* over the desk it sits on the bare wood between the lamp and the mug, clear of both arms. --u is one drawing unit. */
-  .intro[data-qotd] .side-back { right: auto; bottom: auto; left: calc(50% - 306 * var(--u, 2px)); top: calc(50% - 98 * var(--u, 2px)); white-space: nowrap; }
+  .intro[data-qotd="desk"] .side-back { right: auto; bottom: auto; left: calc(50% - 306 * var(--u, 2px)); top: calc(50% - 98 * var(--u, 2px)); white-space: nowrap; }
 
-  /* QOTD. Ink spreads from the mug until the picture is black (.blot), and closes on the coffee in the view from
-     above. The quote is real text laid on the notebook's right-hand page; the script writes it out. */
-  .blot { position: absolute; inset: 0; background: var(--ink); visibility: hidden; pointer-events: none; }
-  .intro[data-qotd] .wall-a { opacity: 0; pointer-events: none; }
+  /* QOTD. The camera cranes: it pushes in over your head, rises, and tilts straight down onto the desk. For the
+     move (data-qotd="crane") the view from above (.desk) lies flat on the room's desk, and the front of the desk
+     and the seated figure are cutouts in front of the wall (.wall-front, .wall-me); the script places them and
+     moves .turn. --level is how far below the middle of the picture the desk top is: the camera starts there. Once the camera is over the
+     notebook (data-qotd="desk") the view from above is an ordinary flat drawing and the room is put away.
+     The quote is real text laid on the notebook's right-hand page; the script writes it out. */
+  .intro .desk { position: absolute; inset: 0; pointer-events: none; }
+  .intro :is(.wall-me, .wall-front) { visibility: hidden; }
+  .intro[data-qotd="crane"] .stage { perspective: var(--lens); perspective-origin: 50% calc(50% + var(--level)); }
+  .intro[data-qotd="crane"] .turn { transform-style: preserve-3d; }
+  .intro[data-qotd="crane"] :is(.wall-me, .wall-front) { visibility: visible; transform-origin: 50% calc(50% + var(--level)); }
+  .intro[data-qotd="crane"] :is(#i-me, #i-desk) { opacity: 0; }
+  /* the wall's edge in the view from above: during the move the room's own wall is there */
+  .intro[data-qotd="crane"] .q-far { visibility: hidden; }
+  .intro[data-qotd="desk"] .wall-a { opacity: 0; pointer-events: none; }
   .intro[data-qotd] .wall-d { visibility: visible; }
   .quote { position: absolute; margin: 0; box-sizing: border-box; visibility: hidden; display: flex; flex-direction: column; color: var(--ink); transform-origin: 0 50%; overflow: hidden; }
   .intro[data-qotd] .quote { visibility: visible; }

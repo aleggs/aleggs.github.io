@@ -403,6 +403,15 @@ export function roomWindow(broken) {
   return s;
 }
 
+/** The front of the desk: the edge of its top, the legs and the drawers. */
+export function deskFront() {
+  let s = rect(188, 214, 314, 8, 0, "pf");
+  s += ln(202, 222, 202, 300) + ln(488, 222, 488, 300);
+  s += rect(432, 222, 56, 52) + ln(432, 248, 488, 248) + ln(456, 235, 464, 235) + ln(456, 261, 464, 261);
+  return s;
+}
+
+/** `front: false` leaves the front of the desk out, for a page that draws it as a layer of its own. */
 export function room(o = {}) {
   let s = "";
   // wall meets floor
@@ -414,9 +423,7 @@ export function room(o = {}) {
   s += rect(540, 90, 9, 28) + rect(549, 84, 8, 34) + rect(557, 94, 10, 24) + path("M570,118 L580,90 L588,92 L579,118");
   s += pg([[598, 104], [616, 104], [613, 118], [601, 118]], "pf") + path("M607,104 C600,90 596,86 592,84 M607,104 C608,88 612,82 616,78 M607,104 C614,94 620,94 624,92");
   // desk
-  s += rect(188, 214, 314, 8, 0, "pf");
-  s += ln(202, 222, 202, 300) + ln(488, 222, 488, 300);
-  s += rect(432, 222, 56, 52) + ln(432, 248, 488, 248) + ln(456, 235, 464, 235) + ln(456, 261, 464, 261);
+  if (o.front !== false) s += deskFront();
   // lamp, mug, books
   s += path("M204,214 h28 M218,214 L212,182 L238,164") + pg([[232, 156], [246, 164], [258, 186], [232, 180]], "pf");
   s += rect(250, 200, 13, 14, 2, "pf") + path("M263,203 q7,0 6,5 q-1,4 -6,3");
@@ -464,7 +471,7 @@ export function aboutWall() {
 // notebook. The right-hand page is left blank: the site sets the quote on it, and moves the writing arm.
 const BLEED = 3000; // how far lines run on past the frame, for browser windows that are not 16 by 9
 export const OVER = {
-  mug: [92, 150], // middle of the coffee: the ink blot closes on it
+  mug: [92, 150], // middle of the coffee
   coffee: 21, // how big the coffee is, across the middle
   book: { cx: 330, cy: 152, w: 150, h: 172, tilt: -3 }, // each page is w by h
   shoulder: [468, 384],
@@ -1057,18 +1064,19 @@ add({
   });
 }
 
-// 10. QOTD: ink
+// 10. QOTD: crane
 {
   let art = room({ id: "p10" }) + seatedBack();
-  art += circ(256, 204, 64, "k") + circ(322, 168, 7, "k") + circ(196, 250, 5, "k") + circ(306, 262, 3.5, "k") + circ(184, 162, 3, "k");
-  art += arrow(256, 204, 372, 120) + arrow(256, 204, 150, 290);
+  // the camera's path: in over your head and up, then tipping down onto the desk
+  art += path("M320,318 C322,214 338,120 352,84") + pl([[343, 96], [352, 84], [356, 99]]);
+  art += path("M368,78 C392,96 396,150 382,196") + pl([[376, 182], [382, 196], [391, 185]]);
   add({
     group: "QOTD",
-    title: "Ink",
+    title: "Crane",
     art,
-    text: note(394, 112, "spreads until the frame is black"),
-    action: "Click QOTD. The menu leaves. The coffee in the mug wobbles, then spreads like spilled ink until the whole frame is black.",
-    camera: "Holds. The black is the cut.",
+    text: note(366, 60, "over your head and up") + note(456, 152, "then straight down"),
+    action: "Click QOTD. The menu leaves. The camera pushes in over your head, rising. The desk top opens up under it, and you drop out of the bottom of the frame.",
+    camera: "One move, no cut: in and up, then tilts straight down onto the desk.",
   });
 }
 
@@ -1081,9 +1089,9 @@ add({
     group: "QOTD",
     title: "Overhead",
     art: overhead(words),
-    text: note(46, 300, "the black shrinks to the coffee") + note(632, 350, "click anywhere to go back", "end"),
-    action: "The black shrinks to a dot: the coffee, seen from straight above. We are over the desk now. You write the day's quote in your notebook, letter by letter. The pen follows the words.",
-    camera: "Straight down. A click plays the ink the other way and the room returns.",
+    text: note(632, 350, "click anywhere to go back", "end"),
+    action: "The tilt ends over the notebook, and your head and arms come in at the bottom. You write the day's quote, letter by letter. The pen follows the words.",
+    camera: "Straight down. A click plays the same move backwards and the room returns.",
   });
 }
 

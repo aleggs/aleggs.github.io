@@ -4,7 +4,7 @@
 // and the line underneath. After the jump the camera pulls back out of the monitor, and the menu slides up as a
 // black slanted panel under the room. Menu items go to the normal pages for now.
 import Layout from "../layouts/Layout.astro";
-import { bridgeParts, room, seatedBackParts, overheadParts, reverseParts, OVER, SCREEN, W, H } from "../intro/storyboard.mjs";
+import { bridgeParts, room, deskFront, seatedBackParts, overheadParts, reverseParts, OVER, SCREEN, W, H } from "../intro/storyboard.mjs";
 import { getCollection } from "astro:content";
 import quotes from "../data/qotd.json";
 import { portrait, EXPR } from "../intro/portrait.mjs";
@@ -43,16 +43,31 @@ const items = [...NAV_LINKS, { href: "/#about", label: "About" }].map(({ href, l
 }).join("");
 const shout = { ...EXPR.shout, extra: "" };
 
-// QOTD on a phone: the same ink cut to the desk from above, but drawn close on one page of a notepad, so the
+// QOTD on a phone: the same camera move to the desk from above, but drawn close on one page of a notepad, so the
 // quote is large enough to read. The parts come from the desktop drawing, placed for this frame.
 const quote = quotes[new Date(Date.now()).getDay() % quotes.length];
 const O = overheadParts({ id: "mq" });
 const PAD = { x: 22, y: 134, w: 316, h: 388 }; // the page the quote goes on
 const YOU = 1.7; // how much larger you are drawn here than on the desktop
-const CUP = { s: 1.5, at: [296, 58] }; // the coffee: the ink closes on it
+const CUP = { s: 1.5, at: [296, 58] }; // the coffee
 const cupMove = `translate(${CUP.at[0] - OVER.mug[0] * CUP.s} ${CUP.at[1] - OVER.mug[1] * CUP.s}) scale(${CUP.s})`;
 const rings = Array.from({ length: 13 }, (_, i) => `<circle cx="${PAD.x + 20 + i * 23}" cy="${PAD.y - 9}" r="3.6" class="kp"/>`).join("");
+// The desk top, for the camera move: where the desktop drawing's desk falls at this size. It is off the page on
+// every side once the camera is over the notepad.
+const onPage = ([x, y]: number[]) => [180 + (x - 320) * YOU, 562 + (y - 254) * YOU];
+const TOP = { from: onPage([-240, -198]), to: onPage([880, 350]) };
+// The camera move, as on the desktop. `hinge`: the middle of the line where the room's desk meets the wall.
+// `wall`: that line in the view from above. `size`: the view from above shrunk to the room's desk.
+// `front` and `you`: how far in front of the wall the front of the desk and the seated figure stand, as cutouts.
+const size = (314 * HOME.s) / (1120 * YOU);
+const wallLine = onPage([0, -202])[1];
+const deskDeep = (TOP.to[1] - wallLine) * size;
+const CRANE = { lens: 520, hinge: [HOME.x + 345 * HOME.s, HOME.y + 214 * HOME.s], wall: wallLine, size, front: deskDeep + 2, you: deskDeep + 34 };
+const atHome = `transform="translate(${HOME.x} ${HOME.y}) scale(${HOME.s})"`;
+const cutFront = `<g ${ink} ${atHome}>${deskFront()}</g>`;
+const cutMe = `<g ${ink} ${atHome}>${sit.figure.replace(/(id="|url\(#)([^")]+)/g, "$1$2-b")}${sit.chair}</g>`;
 const over = `
+<g class="ink m-top"><rect x="${TOP.from[0]}" y="${TOP.from[1]}" width="${TOP.to[0] - TOP.from[0]}" height="${TOP.to[1] - TOP.from[1]}" class="pf"/></g>
 <g class="ink"><path d="M-40,70 h120 M250,560 h150 M-60,600 h90 M120,30 h70" class="thin"/></g>
 <g ${ink} class="fine"><g transform="${cupMove}">${O.mug}</g></g>
 <g class="ink steam fine"><g transform="${cupMove}">${O.steam.map((d: string) => `<g>${d}</g>`).join("")}</g></g>
@@ -60,9 +75,11 @@ const over = `
   <rect x="${PAD.x - 4}" y="${PAD.y - 22}" width="${PAD.w + 8}" height="${PAD.h + 28}" rx="3" class="k"/>
   <rect x="${PAD.x}" y="${PAD.y}" width="${PAD.w}" height="${PAD.h}" class="pf"/>${rings}
 </g></g>
-<text x="${PAD.x}" y="${PAD.y - 34}" class="note" style="text-anchor:start">tap to go back</text>
+<text x="${PAD.x}" y="${PAD.y - 34}" class="note m-tap" style="text-anchor:start">tap to go back</text>
+<g id="p-you">
 <g ${ink} id="p-arm"><path id="p-sleeve-edge" class="pl" stroke-width="${(OVER.sleeve + 5) * YOU}"/><path id="p-sleeve" stroke-width="${OVER.sleeve * YOU}"/><g id="p-hand" class="fine"><g transform="scale(${YOU})">${O.hand}</g></g><rect id="p-room" style="fill:none;stroke:none"/></g>
-<g ${ink} class="fine"><g transform="translate(${180 - 320 * YOU} ${562 - 254 * YOU}) scale(${YOU})">${O.you}${O.head}</g></g>`;
+<g ${ink} class="fine"><g transform="translate(${180 - 320 * YOU} ${562 - 254 * YOU}) scale(${YOU})">${O.you}${O.head}</g></g>
+</g>`;
 // Links on a phone: the page turns over. The back is the room from the other side: the corkboard fills the wall,
 // the cards are stacked so each is wide enough to read, and you look at us over the black back of the monitor.
 const links = (await getCollection("links")).map((e) => e.data);
@@ -91,9 +108,7 @@ const back = `
 <text x="16" y="606" class="note on-ink">tap a card to open it, anywhere else to go back</text>`;
 
 const spots = JSON.stringify({
-  mug: [HOME.x + 256.5 * HOME.s, HOME.y + 205 * HOME.s],
-  cup: CUP.at,
-  coffee: OVER.coffee * CUP.s,
+  crane: CRANE,
   pad: PAD,
   grip: OVER.grip.map((v: number) => v * YOU),
   rest: [PAD.x + PAD.w - 18, PAD.y + PAD.h + 22],
@@ -110,14 +125,15 @@ const scene = `
 </defs>
 <g id="p-cam">
   <g class="ink"><path d="M${-FAR},262 H1 M${W - 1},262 H${W + FAR}"/></g>
-  <g ${ink}>${room({ id: "mr", screen: false })}</g>
+  <g ${ink} id="p-desk">${deskFront()}</g>
+  <g ${ink}>${room({ id: "mr", screen: false, front: false })}</g>
   <g clip-path="url(#mr-scr)">
     <g transform="translate(${SCREEN.x} ${SCREEN.y}) scale(${SCREEN.w / W})">
       <rect width="${W}" height="${H}" class="sheet"/>
       <g ${ink}>${b.wall}</g>
       <g class="ink" clip-path="url(#mb-clip)">
         <path d="${b.glass}" class="kp"/>
-        <g id="p-stars">${b.stars}${b.planet}</g>
+        <g id="p-stars" ${origin}>${b.stars}${b.planet}</g>
         <g id="p-warp"><g class="warp wa" ${origin}>${b.streaks}</g><g class="warp wb" ${origin}>${b.streaks}</g></g>
       </g>
       <g ${ink}>${b.fittings}${b.stations.map((st: any) => st.desk + still(st.crew)).join("")}${b.front}</g>
@@ -125,9 +141,8 @@ const scene = `
     </g>
   </g>
   <g class="ink"><rect x="${SCREEN.x}" y="${SCREEN.y}" width="${SCREEN.w}" height="${SCREEN.h}"/></g>
-  <g ${ink}>${sit.figure}${sit.chair}</g>
+  <g ${ink} id="p-me">${sit.figure}${sit.chair}</g>
 </g>
-<g id="p-over" data-at='${spots}'>${over}</g>
 <g id="p-back">${back}</g>
 <g id="p-mat">
   <path class="mat" fill-rule="evenodd" d="M${-FAR},${-FAR} H${PW + FAR} V${PH + FAR} H${-FAR} Z M0,${PANEL.y} V${PANEL.y + PANEL.h} H${PW} V${PANEL.y} Z"/>
@@ -151,11 +166,20 @@ const scene = `
 ---
 <Layout title="Alex Xu" header={false} bleed>
   <div class="mob" id="mob" data-state="home" style={`--cam-start:${camStart};--cam-home:${camHome}`}>
-    <svg viewBox={`0 0 ${PW} ${PH}`}><Fragment set:html={scene} /></svg>
-    <figure class="m-quote" aria-label="Quote of the day">
-      <blockquote><p class="q-line" data-text={quote.quote}></p></blockquote>
-      <figcaption class="q-line q-by" data-text={`— ${(quote.author || "Anonymous").trim()}`}></figcaption>
-    </figure>
+    <div class="m-turn">
+      <svg viewBox={`0 0 ${PW} ${PH}`}><Fragment set:html={scene} /></svg>
+      <!-- QOTD: the desk from above. During the camera move it lies flat on the room's desk. -->
+      <div class="m-desk">
+        <svg viewBox={`0 0 ${PW} ${PH}`} aria-hidden="true"><Fragment set:html={`<g id="p-over" data-at='${spots}'>${over}</g>`} /></svg>
+        <figure class="m-quote" aria-label="Quote of the day">
+          <blockquote><p class="q-line" data-text={quote.quote}></p></blockquote>
+          <figcaption class="q-line q-by" data-text={`— ${(quote.author || "Anonymous").trim()}`}></figcaption>
+        </figure>
+      </div>
+      <!-- The front of the desk and the seated figure once more: cutouts in front of the wall during that move. -->
+      <svg class="m-cut m-front" viewBox={`0 0 ${PW} ${PH}`} aria-hidden="true"><Fragment set:html={cutFront} /></svg>
+      <svg class="m-cut m-me" viewBox={`0 0 ${PW} ${PH}`} aria-hidden="true"><Fragment set:html={cutMe} /></svg>
+    </div>
     <nav class="m-board" aria-label="Links">
       {links.map((link: any, i: number) => (
         <a class="m-card" href={link.url} target="_blank" rel="noopener noreferrer" style={`left:${(cards[i].x / PW) * 100}%;top:${(cards[i].y / PH) * 100}%;width:${(cards[i].w / PW) * 100}%;height:${(cards[i].h / PH) * 100}%;rotate:${cards[i].rot}deg`}>
@@ -164,12 +188,11 @@ const scene = `
         </a>
       ))}
     </nav>
-    <div class="blot" aria-hidden="true"></div>
   </div>
 </Layout>
 
 <script>
-  // The sequence: bridge (the line types out and waits for a tap), jump, pull back, home.
+  // The sequence: bridge (the line types out, the ship jumps behind it, and the line waits for a tap), pull back, home.
   const root = document.getElementById("mob")!;
   const cam = root.querySelector<SVGGElement>("#p-cam")!;
   const line = root.querySelector<SVGTextElement>("#p-line")!;
@@ -196,22 +219,33 @@ const scene = `
     }
     typed = true;
     root.dataset.ready = "";
+    // the ship jumps by itself a beat after the order. The line stays up under it until a tap.
+    await wait(450);
+    if (state === "bridge") engage();
   }
 
+  /** Hyperspace starts: the stars stretch away and the streaks take over. It runs until the camera has pulled back. */
+  function engage() {
+    if ("warp" in root.dataset) return;
+    root.dataset.warp = "";
+    root.querySelector("#p-stars")!.animate([{ transform: "none", opacity: 1 }, { transform: "scale(2.8)", opacity: 0 }], { duration: 520, easing: "cubic-bezier(0.7, 0, 1, 0.6)" });
+    root.querySelector("#p-warp")!.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 420, easing: "cubic-bezier(0.7, 0, 1, 0.6)" });
+  }
+
+  /** The tap on the line: the line leaves and the camera pulls back out of the monitor. */
   async function jump() {
-    set("jump");
-    await wait(1150);
+    engage(); // a tap that came before the ship jumped
     set("pull");
     const style = getComputedStyle(root);
     const a = cam.animate([{ transform: style.getPropertyValue("--cam-start") }, { transform: style.getPropertyValue("--cam-home") }], { duration: 1250, easing: "cubic-bezier(0.6, 0, 0.2, 1)", fill: "forwards" });
     await a.finished;
     set("home");
+    delete root.dataset.warp;
     a.cancel();
   }
 
-  // ---- QOTD: ink from the mug, then the notepad from above ----
-  const spots = JSON.parse(root.querySelector<SVGGElement>("#p-over")!.dataset.at!) as { mug: number[]; cup: number[]; coffee: number; pad: { x: number; y: number; w: number; h: number }; grip: number[]; rest: number[] };
-  const blot = root.querySelector<HTMLElement>(".blot")!;
+  // ---- QOTD: the camera cranes over your head and tilts down onto the notepad ----
+  const spots = JSON.parse(root.querySelector<SVGGElement>("#p-over")!.dataset.at!) as { crane: { lens: number; hinge: number[]; wall: number; size: number; front: number; you: number }; pad: { x: number; y: number; w: number; h: number }; grip: number[]; rest: number[] };
   const box = root.querySelector<HTMLElement>(".m-quote")!;
   const sleeves = [root.querySelector("#p-sleeve-edge")!, root.querySelector("#p-sleeve")!];
   const hand = root.querySelector("#p-hand")!;
@@ -236,18 +270,74 @@ const scene = `
     return { k: Math.min(r.width / 360, r.height / 640) || 1, cx: r.width / 2, cy: r.height / 2, w: r.width, h: r.height, left: r.left, top: r.top };
   };
   const toPx = ([x, y]: number[], f = fit()) => [f.cx + (x - 180) * f.k, f.cy + (y - 320) * f.k];
-  function spill(at: number[], r0: number, r1: number, ms: number, easing: string) {
-    const old = blot.getAnimations();
-    blot.style.visibility = "visible";
-    const circle = (r: number) => `circle(${Math.max(0, r).toFixed(1)}px at ${at[0].toFixed(1)}px ${at[1].toFixed(1)}px)`;
-    const a = blot.animate([{ clipPath: circle(r0) }, { clipPath: circle(r1) }], { duration: ms, easing, fill: "forwards" });
-    old.forEach((o) => o.cancel());
-    return a.finished;
+  /*
+   * The camera move, as on the desktop. The view from above lies flat on the room's desk, at the room's size, its
+   * far edge where the desk meets the wall. The front of the desk and the seated figure are cutouts in front of
+   * the wall. The camera starts level with the desk top, pushes in over the figure's head and rises, then tilts
+   * straight down, and ends over the notepad.
+   */
+  const turner = root.querySelector<HTMLElement>(".m-turn")!;
+  const deskBox = root.querySelector<HTMLElement>(".m-desk")!;
+  const cutFront = root.querySelector<SVGSVGElement>(".m-front")!;
+  const cutMe = root.querySelector<SVGSVGElement>(".m-me")!;
+  const planYou = root.querySelector<SVGGElement>("#p-you")!;
+  const craneParts = [turner, deskBox, cutFront, cutMe, planYou];
+  /** The camera's path. Each row: how far along, the share of the way across, up and in, and the tilt in degrees.
+      On a tall page the seated figure cannot leave the bottom of the picture, so the camera goes high over it. */
+  const PATH = [
+    [0, 0, 0, 0, 0],
+    [0.45, 0.5, 1.7, 0.5, 14],
+    [1, 1, 1, 1, 90],
+  ];
+  /** A smooth curve through one column of the path. */
+  function along(col: number, u: number) {
+    let i = 0;
+    while (i < PATH.length - 2 && u > PATH[i + 1][0]) i++;
+    const slope = (a: number, b: number) => (PATH[b][col] - PATH[a][col]) / (PATH[b][0] - PATH[a][0]);
+    const lean = (n: number) => slope(Math.max(0, n - 1), Math.min(PATH.length - 1, n + 1));
+    const span = PATH[i + 1][0] - PATH[i][0];
+    const t = Math.max(0, Math.min(1, (u - PATH[i][0]) / span));
+    const t2 = t * t;
+    const t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * PATH[i][col] + (t3 - 2 * t2 + t) * span * lean(i) + (-2 * t3 + 3 * t2) * PATH[i + 1][col] + (t3 - t2) * span * lean(i + 1);
   }
-  const dry = () => {
-    blot.getAnimations().forEach((a) => a.cancel());
-    blot.style.visibility = "";
-  };
+  /** Set the room up for the move. Gives back the camera at any point along the path, as a transform for .m-turn. */
+  function crane() {
+    const f = fit();
+    const c = spots.crane;
+    const lens = c.lens * f.k;
+    const across = (c.hinge[0] - 180) * f.k;
+    const level = (c.hinge[1] - 320) * f.k; // the desk top, from the middle of the picture: the camera starts level with it
+    root.style.setProperty("--lens", `${lens.toFixed(1)}px`);
+    root.style.setProperty("--level", `${level.toFixed(1)}px`);
+    deskBox.style.transform = `translate3d(${across.toFixed(1)}px, ${level.toFixed(1)}px, 0) rotateX(90deg) scale(${c.size}) translateY(${((320 - c.wall) * f.k).toFixed(1)}px)`;
+    for (const [el, z] of [[cutFront, c.front], [cutMe, c.you]] as const) el.style.transform = `translateZ(${(z * f.k).toFixed(1)}px) scale(${1 - z / c.lens})`;
+    const from = [0, level, lens];
+    const to = [across, level - lens * c.size, (c.hinge[1] - c.wall) * f.k * c.size];
+    return (u: number) => {
+      const eye = from.map((v, i) => v + (to[i] - v) * along(i + 1, u));
+      const tilt = Math.max(0, along(4, u));
+      return `translate3d(0, ${level.toFixed(1)}px, ${lens.toFixed(1)}px) rotateX(${(-tilt).toFixed(2)}deg) translate3d(${(-eye[0]).toFixed(1)}px, ${(-eye[1]).toFixed(1)}px, ${(-eye[2]).toFixed(1)}px)`;
+    };
+  }
+  /** Put the room back as flat drawings. */
+  function uncrane() {
+    for (const el of craneParts) el.getAnimations().forEach((a) => a.cancel());
+    deskBox.style.transform = cutFront.style.transform = cutMe.style.transform = "";
+  }
+  /** Play the move: to 1 goes from the room to over the desk, to 0 comes back. */
+  function sweep(to: 0 | 1, ms: number, easing = "cubic-bezier(0.45, 0, 0.3, 1)") {
+    const at = crane();
+    const n = 48;
+    const us = Array.from({ length: n + 1 }, (_, i) => (to ? i / n : 1 - i / n));
+    const how = { duration: ms, easing, fill: "both" as const };
+    const fade = (el: Element, shown: (u: number) => number) => el.animate(us.map((u) => ({ opacity: Math.max(0, Math.min(1, shown(u))) })), how);
+    // seen from high enough, the cutout of you gives way to you drawn from above
+    fade(cutMe, (u) => (0.42 - u) / 0.07);
+    fade(planYou, (u) => (u - 0.35) / 0.07);
+    fade(cutFront, (u) => (0.6 - u) / 0.05);
+    return turner.animate(us.map((u) => ({ transform: at(u) })), how).finished.then(() => {}, () => {});
+  }
   function show(n: number) {
     let left = n;
     let last: Text | null = null;
@@ -318,18 +408,13 @@ const scene = `
     scene = "quote";
     root.dataset.menu = "off";
     await wait(220);
-    const f = fit();
-    const from = toPx(spots.mug, f);
-    const full = Math.hypot(f.w, f.h) + 4;
-    await spill(from, 0, 9 * f.k, 200, "ease-out");
-    await wait(130);
-    await spill(from, 9 * f.k, full, 520, "cubic-bezier(0.5, 0, 0.9, 0.5)");
-    root.dataset.scene = "quote";
     lay();
     pose(spots.rest);
-    await wait(110);
-    await spill(toPx(spots.cup, f), full, spots.coffee * f.k, 600, "cubic-bezier(0.25, 0.7, 0.3, 1)");
-    dry();
+    const move = sweep(1, 1800);
+    root.dataset.scene = "crane";
+    await move;
+    root.dataset.scene = "quote";
+    uncrane();
     busy = false;
     write();
   }
@@ -337,16 +422,26 @@ const scene = `
     if (scene !== "quote" || busy) return;
     busy = true;
     writing++;
-    const f = fit();
-    const full = Math.hypot(f.w, f.h) + 4;
-    await spill(toPx(spots.cup, f), spots.coffee * f.k, full, 460, "cubic-bezier(0.5, 0, 0.9, 0.5)");
+    const move = sweep(0, 1500);
+    root.dataset.scene = "crane";
+    await move;
     delete root.dataset.scene;
-    await wait(110);
-    await spill(toPx(spots.mug, f), full, 0, 560, "cubic-bezier(0.25, 0.7, 0.3, 1)");
-    dry();
+    uncrane();
     delete root.dataset.menu;
     scene = "";
     busy = false;
+  }
+  if (import.meta.env.DEV) {
+    // for looking at one moment of the move
+    const craneAt = (u: number) => {
+      lay(letters);
+      pose(spots.rest);
+      uncrane();
+      sweep(1, 1000, "linear");
+      root.dataset.scene = "crane";
+      for (const el of craneParts) el.getAnimations().forEach((a) => (a.pause(), (a.currentTime = u * 1000)));
+    };
+    Object.assign(window, { mob: { craneAt, openQuote, closeQuote } });
   }
   // ---- Links: the page turns over ----
   const sheet = root.querySelector<SVGSVGElement>("svg")!;
@@ -435,12 +530,15 @@ const scene = `
 
   /* the camera */
   #p-cam { transform: var(--cam-home); }
-  .mob:is([data-state="bridge"], [data-state="jump"]) #p-cam { transform: var(--cam-start); }
+  .mob[data-state="bridge"] #p-cam { transform: var(--cam-start); }
+  /* you are at the desk in front of the monitor: out of the picture until the camera pulls back */
+  #p-me { transition: opacity 0.3s; }
+  .mob[data-state="bridge"] #p-me { opacity: 0; transition: none; }
   .mob:not([data-state="home"]) { cursor: pointer; }
 
   /* the opening page: panel edges, the still and the line */
   #p-mat, #p-say { opacity: 0; pointer-events: none; transition: opacity 0.3s; }
-  .mob:is([data-state="bridge"], [data-state="jump"]) :is(#p-mat, #p-say) { opacity: 1; }
+  .mob[data-state="bridge"] :is(#p-mat, #p-say) { opacity: 1; }
   #p-hint, #p-next { opacity: 0; }
   .mob[data-state="bridge"][data-ready] #p-hint { opacity: 1; transition: opacity 0.4s 2.5s; }
   .mob[data-state="bridge"][data-ready] #p-next { opacity: 1; animation: p-next 0.9s ease-in-out infinite; }
@@ -448,18 +546,16 @@ const scene = `
 
   /* the jump: stars give way to streaks */
   #p-warp { opacity: 0; }
-  .mob:is([data-state="jump"], [data-state="pull"]) #p-warp { opacity: 1; }
-  .mob:is([data-state="jump"], [data-state="pull"]) #p-stars { opacity: 0; }
+  .mob[data-warp] #p-warp { opacity: 1; }
+  .mob[data-warp] #p-stars { opacity: 0; }
   .mob .warp { animation: p-warp 1.05s cubic-bezier(0.45, 0, 0.9, 0.55) infinite; }
   .mob .wb { animation-delay: -0.52s; }
-  .mob:is([data-state="bridge"], [data-state="home"]) .warp { animation-play-state: paused; }
+  .mob:not([data-warp]) .warp { animation-play-state: paused; }
   @keyframes p-warp {
     0% { transform: scale(0.25); opacity: 0; }
     20% { opacity: 1; }
     100% { transform: scale(2.6); opacity: 1; }
   }
-  .mob[data-state="jump"] #p-say { animation: p-shake 0.12s steps(2) infinite; }
-  @keyframes p-shake { 50% { transform: translate(1.5px, -1px); } }
 
   /* the menu comes up from under the room */
   #p-menu { transform: translateY(330px); visibility: hidden; }
@@ -476,8 +572,19 @@ const scene = `
 
   /* QOTD: the desk from above */
   #p-over { visibility: hidden; }
-  .mob[data-scene="quote"] #p-over { visibility: visible; }
-  .mob[data-scene] :is(#p-cam, #p-menu) { visibility: hidden; }
+  .mob:is([data-scene="quote"], [data-scene="crane"]) #p-over { visibility: visible; }
+  .mob:is([data-scene="quote"], [data-scene="board"]) #p-cam, .mob[data-scene] #p-menu { visibility: hidden; }
+  /* The camera move: the desk from above lies flat on the room's desk, the cutouts stand in front of the wall,
+     and the script moves .m-turn. --level is the desk top, measured from the middle of the picture. */
+  .m-turn, .m-desk { position: absolute; inset: 0; }
+  .m-desk { pointer-events: none; }
+  .m-cut { visibility: hidden; }
+  .mob[data-scene="crane"] { perspective: var(--lens); perspective-origin: 50% calc(50% + var(--level)); }
+  .mob[data-scene="crane"] .m-turn { transform-style: preserve-3d; }
+  .mob[data-scene="crane"] .m-cut { visibility: visible; transform-origin: 50% calc(50% + var(--level)); }
+  .mob[data-scene="crane"] :is(#p-me, #p-desk) { opacity: 0; }
+  .mob[data-scene="crane"] .m-tap { visibility: hidden; }
+  .mob:not([data-scene="crane"]) .m-top rect { stroke: none; }
 
   /* Links: the back of the page */
   #p-back { visibility: hidden; }
@@ -498,9 +605,8 @@ const scene = `
     45% { opacity: 0.95; }
     100% { opacity: 0; transform: scale(1.3) rotate(30deg); }
   }
-  .mob .blot { position: absolute; inset: 0; background: var(--ink); visibility: hidden; pointer-events: none; }
   .m-quote { position: absolute; margin: 0; box-sizing: border-box; visibility: hidden; display: flex; flex-direction: column; color: var(--ink); overflow: hidden; transform: rotate(-2deg); pointer-events: none; }
-  .mob[data-scene="quote"] .m-quote { visibility: visible; }
+  .mob:is([data-scene="quote"], [data-scene="crane"]) .m-quote { visibility: visible; }
   .m-quote blockquote { margin: 0; font: italic 1em / 1.32 var(--font-display); }
   .m-quote p { margin: 0; }
   .m-quote .q-by { margin-top: 0.9em; font: italic 0.72em var(--font-body); color: var(--muted); text-align: right; }

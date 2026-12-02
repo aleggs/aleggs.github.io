@@ -1,5 +1,6 @@
 // Plays the opening on the home page. The drawing is already on the page (src/components/Intro.astro).
-// Order of play: bridge -> the order (waits for a click) -> the jump -> pull back out of the monitor -> home.
+// Order of play: bridge -> the order (the ship jumps to hyperspace behind it, and the line waits for a click) ->
+// the whole bridge in hyperspace -> pull back out of the monitor -> home.
 // From home, the Adventures link plays one more scene before the browser leaves: a backpack through the
 // window, the fall off the page, the landing on the trail. The About link turns the camera to the next wall,
 // where a projector shows the About text scrolling away.
@@ -327,8 +328,10 @@ export function startIntro(root: HTMLElement) {
 
   async function bridge() {
     const mine = set("bridge");
+    warping = false;
+    delete root.dataset.warp;
     crewMode("idle");
-    await wait(2600);
+    await wait(1200);
     if (mine === step) order();
   }
 
@@ -369,18 +372,20 @@ export function startIntro(root: HTMLElement) {
     }
     typed = true;
     next.style.visibility = "";
-    // the line stays up until a click. After 5 seconds a prompt says so.
-    await wait(5000);
+    // the ship jumps by itself a beat after the order. The line stays up over it until a click.
+    await wait(450);
+    if (mine !== step) return;
+    engage();
+    // after 5 seconds a prompt says a click is wanted
+    await wait(4550);
     if (mine === step) root.dataset.hint = "";
   }
 
-  async function jump() {
-    const mine = set("jump");
-    delete root.dataset.hint;
-    over.animate([{ opacity: getComputedStyle(over).opacity }, { opacity: 0 }], { duration: 160 });
-    over.style.opacity = "0";
-    settle(frame, "none", 320, "ease-in-out");
-
+  let warping = false;
+  /** Hyperspace starts: the stars stretch away, the streaks take over, the ship lurches. It runs until the camera leaves. */
+  function engage() {
+    if (warping) return;
+    warping = true;
     root.dataset.warp = "";
     stars.animate([{ transform: "none", opacity: 1 }, { transform: "scale(2.8)", opacity: 0 }], { duration: 520, easing: IN });
     planet.animate([{ transform: "none", opacity: 1 }, { transform: "translate(-40px, 150px)", opacity: 1 }], { duration: 520, easing: IN });
@@ -388,8 +393,18 @@ export function startIntro(root: HTMLElement) {
     svg.animate(poses("none", ["scale(1.045)", 0.3], "none"), { duration: 700 });
     figure.animate(poses("none", ["translateY(1.6px) scale(1.04, 0.96)", 0.25], ["translateY(-0.6px) scale(0.99, 1.02)", 0.6], "none"), { duration: 760 });
     crewMode("brace");
+  }
 
-    // a few seconds of hyperspace, then the camera pulls back by itself
+  /** The click on the line: the line and the still leave, and the picture goes back to the whole bridge, in hyperspace. */
+  async function jump() {
+    const mine = set("jump");
+    delete root.dataset.hint;
+    over.animate([{ opacity: getComputedStyle(over).opacity }, { opacity: 0 }], { duration: 160 });
+    over.style.opacity = "0";
+    settle(frame, "none", 320, "ease-in-out");
+    engage(); // a click that came before the ship jumped
+
+    // a few seconds of the whole bridge, then the camera pulls back by itself
     await wait(2600);
     if (mine === step) pull();
   }
@@ -728,7 +743,7 @@ export function startIntro(root: HTMLElement) {
 
   const spots = JSON.parse($("#a-fx").dataset.at ?? "{}") as {
     drop: number; packHit: number[]; packFall: number[]; packLand: number[]; faller: number[]; land: number[]; eye: number;
-    mug: number[];
+    crane: { lens: number; hinge: number[]; wall: number; size: number; front: number; you: number };
     over: { mug: number[]; coffee: number; book: { cx: number; cy: number; w: number; h: number; tilt: number }; shoulder: number[]; upper: number; fore: number; sleeve: number; grip: number[]; rest: number[] };
     board: { x: number; y: number; w: number; h: number };
   };
@@ -909,8 +924,8 @@ export function startIntro(root: HTMLElement) {
 
   // ---------------------------------------------------------------------------------------------
   // QOTD and Links. Each swaps the picture for another view of the same room, with the page's words in it.
-  //   QOTD   ink spreads from the mug until the picture is black, then closes on the coffee seen from straight
-  //          above. You write the day's quote in a notebook.
+  //   QOTD   the camera cranes over your head and tilts straight down onto the desk. You write the day's quote
+  //          in a notebook.
   //   Links  the drawing turns over like a sheet of paper. The back is the room from the other side, with the
   //          links pinned to a corkboard.
   // ---------------------------------------------------------------------------------------------
@@ -918,7 +933,6 @@ export function startIntro(root: HTMLElement) {
   let side: "" | "quote" | "board" = "";
   let swapping = false; // a swap is playing: clicks wait
   const busy = () => aboutOn || side !== "";
-  const blot = root.querySelector<HTMLElement>(".blot")!;
   const quoteBox = root.querySelector<HTMLElement>(".quote")!;
   const boardBox = root.querySelector<HTMLElement>(".board")!;
   const itemFor = (path: string) => items.find((it) => (it.getAttribute("href") ?? "").replace(/\/$/, "") === path);
@@ -938,20 +952,6 @@ export function startIntro(root: HTMLElement) {
     const [left, top] = toPx([x, y], f);
     Object.assign(el.style, { left: `${left}px`, top: `${top}px`, width: `${w * f.k}px`, height: `${h * f.k}px` });
   }
-
-  /** The ink: a black disc that grows or shrinks about a point of the picture. */
-  function spill(at: number[], r0: number, r1: number, ms: number, easing: string) {
-    const old = blot.getAnimations();
-    blot.style.visibility = "visible";
-    const circle = (r: number) => `circle(${Math.max(0, r).toFixed(1)}px at ${at[0].toFixed(1)}px ${at[1].toFixed(1)}px)`;
-    const a = blot.animate([{ clipPath: circle(r0) }, { clipPath: circle(r1) }], { duration: ms, easing, fill: "forwards" });
-    old.forEach((o) => o.cancel());
-    return done(a);
-  }
-  const inkOff = () => {
-    blot.getAnimations().forEach((a) => a.cancel());
-    blot.style.visibility = "";
-  };
 
   // --- QOTD ---
 
@@ -1070,26 +1070,89 @@ export function startIntro(root: HTMLElement) {
     requestAnimationFrame(tick);
   }
 
+  /*
+   * The camera move. The view from above lies flat on the room's desk, shrunk to the room's size, its far edge
+   * on the line where the desk meets the wall. The front of the desk and the seated figure stand in front of the
+   * wall as cutouts. The camera starts level with the desk top, so the top is edge on, as the room drawing has it.
+   * It pushes in over the figure's head and rises, then tilts straight down. It ends over the notebook, as high
+   * as makes the view from above fill the picture: there the flat drawing takes over.
+   */
+  const deskBox = root.querySelector<HTMLElement>(".desk")!;
+  const cutout = root.querySelector<SVGSVGElement>(".wall-me")!;
+  const deskFront = root.querySelector<SVGSVGElement>(".wall-front")!;
+  const planYou = $("#q-you"); // you, in the view from above
+  const craneParts = [turner, deskBox, cutout, deskFront, planYou];
+  const SWEEP = "cubic-bezier(0.45, 0, 0.3, 1)";
+  /** The camera's path. Each row: how far along, the share of the way across, up and in, and the tilt in degrees. */
+  const PATH = [
+    [0, 0, 0, 0, 0],
+    [0.42, 0.62, 0.6, 0.62, 4],
+    [1, 1, 1, 1, 90],
+  ];
+  /** A smooth curve through one column of the path. */
+  function along(col: number, u: number) {
+    let i = 0;
+    while (i < PATH.length - 2 && u > PATH[i + 1][0]) i++;
+    const slope = (a: number, b: number) => (PATH[b][col] - PATH[a][col]) / (PATH[b][0] - PATH[a][0]);
+    const lean = (n: number) => slope(Math.max(0, n - 1), Math.min(PATH.length - 1, n + 1));
+    const span = PATH[i + 1][0] - PATH[i][0];
+    const t = Math.max(0, Math.min(1, (u - PATH[i][0]) / span));
+    const t2 = t * t;
+    const t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * PATH[i][col] + (t3 - 2 * t2 + t) * span * lean(i) + (-2 * t3 + 3 * t2) * PATH[i + 1][col] + (t3 - t2) * span * lean(i + 1);
+  }
+
+  /** Set the room up for the move. Gives back the camera at any point along the path, as a transform for .turn. */
+  function crane() {
+    const f = fit();
+    const c = spots.crane;
+    const lens = c.lens * f.k;
+    const across = (c.hinge[0] - 320) * f.k;
+    const level = (c.hinge[1] - 180) * f.k; // the desk top, below the middle of the picture: the camera starts level with it
+    root.style.setProperty("--lens", `${lens.toFixed(1)}px`);
+    root.style.setProperty("--level", `${level.toFixed(1)}px`);
+    deskBox.style.transform = `translate3d(${across.toFixed(1)}px, ${level.toFixed(1)}px, 0) rotateX(90deg) scale(${c.size}) translateY(${((180 - c.wall) * f.k).toFixed(1)}px)`;
+    for (const [el, z] of [[deskFront, c.front], [cutout, c.you]] as const) el.style.transform = `translateZ(${(z * f.k).toFixed(1)}px) scale(${1 - z / c.lens})`;
+    // the camera starts in front of the middle of the picture and ends over the desk, as high as makes the view
+    // from above life size, over the point of it that sits where the camera first looked
+    const from = [0, level, lens];
+    const to = [across, level - lens * c.size, (c.hinge[1] - c.wall) * f.k * c.size];
+    return (u: number) => {
+      const eye = from.map((v, i) => v + (to[i] - v) * along(i + 1, u));
+      const tilt = Math.max(0, along(4, u));
+      return `translate3d(0, ${level.toFixed(1)}px, ${lens.toFixed(1)}px) rotateX(${(-tilt).toFixed(2)}deg) translate3d(${(-eye[0]).toFixed(1)}px, ${(-eye[1]).toFixed(1)}px, ${(-eye[2]).toFixed(1)}px)`;
+    };
+  }
+  /** Put the room back as flat drawings. */
+  function uncrane() {
+    for (const el of craneParts) el.getAnimations().forEach((a) => a.cancel());
+    deskBox.style.transform = cutout.style.transform = deskFront.style.transform = "";
+  }
+  /** Play the move: to 1 goes from the room to over the desk, to 0 comes back. */
+  function sweep(to: 0 | 1, ms: number, easing = SWEEP) {
+    const at = crane();
+    const n = 48;
+    const us = Array.from({ length: n + 1 }, (_, i) => (to ? i / n : 1 - i / n));
+    const how = { duration: ms, easing, fill: "both" as const };
+    const fade = (el: Element, shown: (u: number) => number) => el.animate(us.map((u) => ({ opacity: Math.max(0, Math.min(1, shown(u))) })), how);
+    for (const el of [cutout, deskFront]) fade(el, (u) => (0.42 - u) / 0.05); // the cutouts go once they have left the bottom of the picture
+    fade(planYou, (u) => (u - 0.42) / 0.08); // and you from above come in below the picture, before the tilt brings you up
+    return turner.animate(us.map((u) => ({ transform: at(u) })), how);
+  }
+
   async function openQuote() {
     if (state !== "home" || !menuOpen() || swapping) return;
     side = "quote";
     swapping = true;
     step++;
     await closeMenu();
-    // a drop of ink at the mug, a beat, then it spreads over everything
-    const f = fit();
-    const from = toPx(spots.mug, f);
-    const full = Math.hypot(f.w, f.h) + 4;
-    await spill(from, 0, 10 * f.k, 200, OUT);
-    await wait(130);
-    await spill(from, 10 * f.k, full, 520, IN);
-    // under the black: the view from above
-    root.dataset.qotd = "";
     layQuote();
     poseArm(spots.over.rest);
-    await wait(110);
-    await spill(toPx(spots.over.mug, f), full, spots.over.coffee * f.k, 600, "cubic-bezier(0.25, 0.7, 0.3, 1)");
-    inkOff();
+    const move = sweep(1, 1800);
+    root.dataset.qotd = "crane";
+    await done(move);
+    root.dataset.qotd = "desk";
+    uncrane();
     swapping = false;
     writeQuote();
   }
@@ -1099,18 +1162,27 @@ export function startIntro(root: HTMLElement) {
     swapping = true;
     step++;
     writing++;
-    const f = fit();
-    const full = Math.hypot(f.w, f.h) + 4;
-    await spill(toPx(spots.over.mug, f), spots.over.coffee * f.k, full, 460, IN);
+    const move = sweep(0, 1500);
+    root.dataset.qotd = "crane";
+    await done(move);
     delete root.dataset.qotd;
-    await wait(110);
-    await spill(toPx(spots.mug, f), full, 0, 560, "cubic-bezier(0.25, 0.7, 0.3, 1)");
-    inkOff();
+    uncrane();
     side = "";
     swapping = false;
     openMenu(true);
     const it = itemFor("/qotd");
     if (it) pickItem(it);
+  }
+
+  /** For looking at one moment of the move in development. */
+  function craneAt(u: number) {
+    layQuote(letters);
+    poseArm(spots.over.rest);
+    delete root.dataset.menu;
+    uncrane();
+    sweep(1, 1000, "linear");
+    root.dataset.qotd = "crane";
+    for (const el of craneParts) el.getAnimations().forEach((a) => (a.pause(), (a.currentTime = u * 1000)));
   }
 
   // --- Links ---
@@ -1250,7 +1322,7 @@ export function startIntro(root: HTMLElement) {
       shift++;
       root.getAnimations({ subtree: true }).forEach((a) => a.pause());
     };
-    Object.assign(window, { intro: { bridge, order, jump, pull, skip, crewMode, crews, freeze, adventure, unwind, openMenu, openAbout, closeAbout, openQuote, closeQuote, openBoard, closeBoard, setQuote } });
+    Object.assign(window, { intro: { bridge, order, jump, pull, skip, crewMode, crews, freeze, adventure, unwind, openMenu, openAbout, closeAbout, openQuote, closeQuote, openBoard, closeBoard, setQuote, craneAt } });
   }
 
   root.dataset.ready = "";
